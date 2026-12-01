@@ -36,9 +36,9 @@ final class NativeTTSEngine: NSObject, AVSpeechSynthesizerDelegate {
     func voicesPayload() -> [[String: Any]] {
         return AVSpeechSynthesisVoice.speechVoices().map { v in
             var quality = "default"
-            switch v.quality {
-            case .premium: quality = "premium"
-            case .enhanced: quality = "enhanced"
+            switch v.quality.rawValue {
+            case 3: quality = "premium"
+            case 2: quality = "enhanced"
             default: quality = "default"
             }
             return ["id": v.identifier, "name": v.name, "lang": v.language, "quality": quality]
@@ -46,9 +46,9 @@ final class NativeTTSEngine: NSObject, AVSpeechSynthesizerDelegate {
     }
 
     private func qualityRank(_ v: AVSpeechSynthesisVoice) -> Int {
-        switch v.quality {
-        case .premium: return 3
-        case .enhanced: return 2
+        switch v.quality.rawValue {
+        case 3: return 3
+        case 2: return 2
         default: return 1
         }
     }
@@ -76,7 +76,6 @@ final class NativeTTSEngine: NSObject, AVSpeechSynthesizerDelegate {
             try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio, options: [])
             try? AVAudioSession.sharedInstance().setActive(true)
 
-            if self.synth.isSpeaking { self.synth.stopSpeaking(at: .immediate) }
             guard !text.isEmpty else { call.resolve(); return }
 
             let u = AVSpeechUtterance(string: text)
