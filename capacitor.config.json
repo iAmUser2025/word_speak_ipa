@@ -1,0 +1,9 @@
+{
+  "appId": "com.haqiren.wordspeak",
+  "appName": "单词卡",
+  "webDir": "www",
+  "ios": {
+    "contentInset": "always",
+    "backgroundColor": "#e8ebe6"
+  }
+}

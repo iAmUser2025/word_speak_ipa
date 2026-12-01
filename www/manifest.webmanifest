@@ -1,0 +1,17 @@
+{
+  "name": "单词卡 · 点读",
+  "short_name": "单词卡",
+  "description": "离线背单词：点读英文释义、例句、已读高光。",
+  "lang": "zh-CN",
+  "start_url": "./cards.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#e8ebe6",
+  "theme_color": "#e8ebe6",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
