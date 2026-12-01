@@ -57,9 +57,51 @@
     return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
   function debounce(fn,ms){ var t; return function(){ clearTimeout(t); t=setTimeout(fn,ms); }; }
 
-  // ---------- 本地存储 ----------
+  // ---------- 本地存储 + 云端同步（Supabase） ----------
+  // 本地 localStorage 当离线缓存；改动后防抖把整包状态推到云端；启动时先从云端拉回。
+  var SUPABASE_URL='https://vkrcaaitjumoadkicnki.supabase.co';
+  var SUPABASE_KEY='sb_publishable_WzENHF-OgElP3rg8Q5XKvQ_xC-28WeW';
+  var STATE_KEYS=[KNOWN_KEY, VISITED_KEY, HL_KEY, THEME_KEY, UI_KEY];
+
   function loadJSON(k){ try{ return JSON.parse(localStorage.getItem(k)||'{}')||{}; }catch(e){ return {}; } }
-  function saveJSON(k,v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} }
+  function saveJSON(k,v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} cloudPush(); }
+
+  function sbHeaders(){ return { 'apikey':SUPABASE_KEY, 'Authorization':'Bearer '+SUPABASE_KEY, 'Content-Type':'application/json' }; }
+  function collectState(){
+    var o={};
+    for(var i=0;i<STATE_KEYS.length;i++){ var k=STATE_KEYS[i];
+      try{ o[k]=JSON.parse(localStorage.getItem(k)||'null'); }catch(e){ o[k]=null; }
+    }
+    return o;
+  }
+  function applyState(o){
+    if(!o) return;
+    for(var i=0;i<STATE_KEYS.length;i++){ var k=STATE_KEYS[i];
+      if(o[k]!=null){ try{ localStorage.setItem(k, JSON.stringify(o[k])); }catch(e){} }
+    }
+  }
+  // 拉云端：返回 Promise<state|null>（null=无数据/失败）
+  function cloudPull(){
+    if(!window.fetch) return Promise.resolve(null);
+    return fetch(SUPABASE_URL+'/rest/v1/card_state?id=eq.main&select=data',{ headers:sbHeaders(), cache:'no-store' })
+      .then(function(r){ return r.ok ? r.json() : null; })
+      .then(function(rows){ if(rows && rows[0] && rows[0].data) return rows[0].data; return null; })
+      .catch(function(){ return null; });
+  }
+  var pushTimer=null;
+  function cloudPush(){
+    if(!window.fetch) return;
+    clearTimeout(pushTimer);
+    pushTimer=setTimeout(doPush, 800);
+  }
+  function doPush(){
+    if(!window.fetch) return;
+    try{
+      var body=JSON.stringify([{ id:'main', data:collectState(), updated_at:new Date().toISOString() }]);
+      var h=sbHeaders(); h['Prefer']='resolution=merge-duplicates,return=minimal';
+      fetch(SUPABASE_URL+'/rest/v1/card_state',{ method:'POST', headers:h, body:body, cache:'no-store' }).catch(function(){});
+    }catch(e){}
+  }
   function knownCount(){ var n=0; for(var k in known){ if(+known[k]>0) n++; } return n; }
   // 标记值：>0 已标记(值为时间戳)，<0 已取消(值为负时间戳)
   function isMarked(obj,k){ return (+obj[k]||0) > 0; }
@@ -850,37 +892,54 @@
   document.addEventListener('touchstart', function(){}, {passive:true});
 
   // ---------- 初始化 ----------
-  fillRateSelects();
-  fillGapSelect();
-  loadUI();
-  loadNativeVoices();
-  applyGrid();
-  loadTheme();
-  // 调试/分享：URL 可指定主题与纹路，如 ?theme=denim&grid=wide
-  try{
-    var qp=new URLSearchParams(location.search);
-    var th=qp.get('theme'); if(th && PRESETS[th]){ setTheme(PRESETS[th]); markActivePreset(th); }
-    var gd=qp.get('grid'); if(gd){ gridStyle=gd; applyGrid(); }
-    if(qp.get('collapse')==='1') document.body.classList.add('collapsed');
-    if(qp.get('settings')==='1') openSettings();
-  }catch(e){}
-  known=loadJSON(KNOWN_KEY);
-  visited=loadJSON(VISITED_KEY);
-  HL=loadJSON(HL_KEY);
-  fetch('examples.json',{cache:'no-cache'})
-    .then(function(r){ return r.ok?r.json():{}; })
-    .catch(function(){ return {}; })
-    .then(function(ex){
-      EX=ex||{};
-      return fetch('vocab.json',{cache:'no-cache'});
-    })
-    .then(function(r){ if(!r.ok) throw new Error('HTTP '+r.status); return r.json(); })
-    .then(function(arr){
-      ALL=arr||[];
-      VOCMAP={};
-      ALL.forEach(function(it){ if(it&&it.w) VOCMAP[it.w.toLowerCase()]=it; });
-      tipText('就绪：'+ALL.length+' 个单词，点卡片读单词、点例句框读整句');
-      render();
-    })
-    .catch(function(err){ tipText('读不到词表 ('+err.message+')', true); });
+  function initApp(){
+    fillRateSelects();
+    fillGapSelect();
+    loadUI();
+    loadNativeVoices();
+    applyGrid();
+    loadTheme();
+    // 调试/分享：URL 可指定主题与纹路，如 ?theme=denim&grid=wide
+    try{
+      var qp=new URLSearchParams(location.search);
+      var th=qp.get('theme'); if(th && PRESETS[th]){ setTheme(PRESETS[th]); markActivePreset(th); }
+      var gd=qp.get('grid'); if(gd){ gridStyle=gd; applyGrid(); }
+      if(qp.get('collapse')==='1') document.body.classList.add('collapsed');
+      if(qp.get('settings')==='1') openSettings();
+    }catch(e){}
+    known=loadJSON(KNOWN_KEY);
+    visited=loadJSON(VISITED_KEY);
+    HL=loadJSON(HL_KEY);
+    fetch('examples.json',{cache:'no-cache'})
+      .then(function(r){ return r.ok?r.json():{}; })
+      .catch(function(){ return {}; })
+      .then(function(ex){
+        EX=ex||{};
+        return fetch('vocab.json',{cache:'no-cache'});
+      })
+      .then(function(r){ if(!r.ok) throw new Error('HTTP '+r.status); return r.json(); })
+      .then(function(arr){
+        ALL=arr||[];
+        VOCMAP={};
+        ALL.forEach(function(it){ if(it&&it.w) VOCMAP[it.w.toLowerCase()]=it; });
+        tipText('就绪：'+ALL.length+' 个单词，点卡片读单词、点例句框读整句');
+        render();
+      })
+      .catch(function(err){ tipText('读不到词表 ('+err.message+')', true); });
+  }
+
+  // 先用本地缓存秒开，再后台拉云端：有云端数据就当权威覆盖并重渲染；首次(云端空)把本地推上去。
+  initApp();
+  cloudPull().then(function(cloud){
+    if(!cloud){ doPush(); return; }        // 第一次用：把本机现有进度上传
+    applyState(cloud);
+    known=loadJSON(KNOWN_KEY);
+    visited=loadJSON(VISITED_KEY);
+    HL=loadJSON(HL_KEY);
+    loadUI();
+    loadTheme();
+    applyGrid();
+    if(ALL.length) render();
+    tipText('已从云端同步进度');
+  }).catch(function(){});
 })();
