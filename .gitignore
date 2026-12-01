@@ -9,3 +9,7 @@ ios/DerivedData/
 ios/App/App.xcworkspace/xcuserdata/
 ios/App/App.xcodeproj/xcuserdata/
 ios/**/xcuserdata/
+
+# 本地产物（截图 / 下载的 ipa），不入库
+_shots/
+dist/

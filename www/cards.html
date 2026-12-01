@@ -30,8 +30,8 @@
       </svg>
     </button>
     <button id="btnChain" class="toggle" title="连读：点单词/句子后循环朗读，每次间隔 0.5 秒">连读</button>
-    <label>语速 <input type="range" id="rate" min="50" max="150" value="100" /><span id="rateVal">1.0×</span></label>
-    <label>中文 <input type="range" id="zhrate" min="100" max="300" value="140" /><span id="zhrateVal">1.4×</span></label>
+    <label>语速 <select id="rate"></select></label>
+    <label>中文 <select id="zhrate"></select></label>
     <label>每页
       <select id="pageSize">
         <option value="24">24</option>
@@ -51,6 +51,15 @@
   <main id="grid"></main>
 
   <div id="tip">正在加载词表…</div>
+
+  <!-- 右下角悬浮按钮（折叠/展开顶部栏；展开后顶栏自带设置入口） -->
+  <div id="fab">
+    <button id="fabCollapse" title="收起顶部栏" aria-label="收起顶部栏">
+      <svg class="chev" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+        <path d="M6 15 L12 9 L18 15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+    </button>
+  </div>
 
   <!-- 放大窗（长按例句单词唤起） -->
   <div id="magnify"></div>
@@ -72,7 +81,7 @@
         </select>
       </div>
       <div class="srow"><label>英文→中文停顿</label>
-        <span class="gapwrap"><input type="range" id="gapMs" min="0" max="1500" step="50" value="0" /><span id="gapVal">0ms</span></span>
+        <select id="gapMs"></select>
       </div>
       <div class="srow"><label>测试声音</label><button id="btnTestSpeak" type="button">🔊 试一下</button></div>
       <div class="srow"><label>语音诊断</label><button id="btnVoiceDiag" type="button">诊断</button></div>
@@ -84,6 +93,21 @@
         <button data-preset="warm">暖米</button>
         <button data-preset="dark">深色</button>
         <button data-preset="contrast">高对比</button>
+        <button data-preset="spring">仲春</button>
+        <button data-preset="denim">深蓝亚麻</button>
+        <button data-preset="yoshida">吉田</button>
+        <button data-preset="morandi">莫兰迪</button>
+        <button data-preset="reservoir">水库浅滩</button>
+      </div>
+      <div class="srow"><label>背景纹路</label>
+        <select id="gridStyle">
+          <option value="none">无</option>
+          <option value="fine">细网格</option>
+          <option value="wide">宽格（格子裙）</option>
+          <option value="vlines">竖线</option>
+          <option value="hlines">横线</option>
+          <option value="dots">点阵</option>
+        </select>
       </div>
       <div class="srow"><label>页面背景</label><input type="color" id="c-bg"></div>
       <div class="srow"><label>栏 1 · 顶栏底色</label><input type="color" id="c-topbar"></div>

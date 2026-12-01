@@ -14,9 +14,8 @@
   var btnHide=document.getElementById('btnHide');
   var btnChain=document.getElementById('btnChain');
   var rate=document.getElementById('rate');
-  var rateVal=document.getElementById('rateVal');
   var zhrate=document.getElementById('zhrate');
-  var zhrateVal=document.getElementById('zhrateVal');
+  var gridStyleSel=document.getElementById('gridStyle');
   var pageSizeSel=document.getElementById('pageSize');
   var pageInfo=document.getElementById('pageInfo');
   var statsEl=document.getElementById('stats');
@@ -45,6 +44,7 @@
   var suppressClickUntil=0;    // 刚选中文本/刚长按放大，抑制随后的 click 朗读
   var enRep=3, zhRep=1, gapMs=0;   // 点单词：英文次数/中文次数；英→中停顿(ms)
   var voiceEnURI='', voiceZhURI=''; // 选定的语音（voiceURI，空=自动）
+  var gridStyle='none';         // 背景纹路
 
   var KNOWN_KEY='vocab_known_v1';
   var VISITED_KEY='vocab_visited_v1';
@@ -64,42 +64,86 @@
   // 标记值：>0 已标记(值为时间戳)，<0 已取消(值为负时间戳)
   function isMarked(obj,k){ return (+obj[k]||0) > 0; }
 
+  // ---------- 下拉选项（语速/停顿，替代滑块，手机好点选） ----------
+  function fillRateSelects(){
+    var en=''; for(var v=8; v<=15; v++){ var s=(v/10).toFixed(1); en+='<option value="'+s+'">'+s+'×</option>'; }
+    rate.innerHTML=en; rate.value='1.0';
+    var zh=''; for(var w=10; w<=25; w++){ var t=(w/10).toFixed(1); zh+='<option value="'+t+'">'+t+'×</option>'; }
+    zhrate.innerHTML=zh; zhrate.value='1.4';
+  }
+  function fillGapSelect(){
+    var h=''; for(var ms=0; ms<=1500; ms+=50){ h+='<option value="'+ms+'">'+ms+' ms</option>'; }
+    gapMsEl.innerHTML=h; gapMsEl.value='0';
+  }
+  function pickSelect(sel, val){ if(!sel) return; for(var i=0;i<sel.options.length;i++){ if(sel.options[i].value===val){ sel.value=val; return; } } }
+
   // ---------- 界面记忆：语速/每页/页码/朗读设置 ----------
   function saveUI(){
-    saveJSON(UI_KEY,{ rate:+rate.value, zhrate:+zhrate.value, size:+pageSizeSel.value,
-      page:page, enRep:enRep, zhRep:zhRep, gapMs:gapMs, voiceEn:voiceEnURI, voiceZh:voiceZhURI });
+    saveJSON(UI_KEY,{ rate:enRate(), zhrate:zhRate(), size:+pageSizeSel.value,
+      page:page, enRep:enRep, zhRep:zhRep, gapMs:gapMs, voiceEn:voiceEnURI, voiceZh:voiceZhURI,
+      gridStyle:gridStyle });
   }
   function loadUI(){
     var u=loadJSON(UI_KEY);
-    if(u.rate>=50 && u.rate<=150) rate.value=u.rate;
-    if(u.zhrate>=100 && u.zhrate<=300) zhrate.value=u.zhrate;
+    if(u.rate!=null) pickSelect(rate, String(u.rate));
+    if(u.zhrate!=null) pickSelect(zhrate, String(u.zhrate));
     if(u.size){ var o=pageSizeSel.querySelector('option[value="'+u.size+'"]'); if(o) pageSizeSel.value=u.size; }
     if(u.page>=1) page=u.page;
     if(u.enRep>=1 && u.enRep<=5) enRep=u.enRep;
     if(u.zhRep>=1 && u.zhRep<=3) zhRep=u.zhRep;
-    if(u.gapMs>=0 && u.gapMs<=1500) gapMs=u.gapMs;
+    if(u.gapMs>=0 && u.gapMs<=1500){ gapMs=u.gapMs; pickSelect(gapMsEl, String(gapMs)); }
     if(u.voiceEn) voiceEnURI=u.voiceEn;
     if(u.voiceZh) voiceZhURI=u.voiceZh;
+    if(u.gridStyle) gridStyle=u.gridStyle;
     enRepSel.value=enRep; zhRepSel.value=zhRep;
-    gapMsEl.value=gapMs; gapVal.textContent=gapMs+'ms';
-    gapMsEl.style.setProperty('--p',(gapMs/1500*100)+'%');
+    if(gridStyleSel) gridStyleSel.value=gridStyle;
   }
 
   // ---------- 主题 ----------
   var DEFAULT_THEME={bg:'#e8ebe6',topbar:'#ffffff',toolbar:'#f6f8f4',panel:'#ffffff',
     text:'#2b322c',muted:'#74807a',accent:'#5f7d6b',border:'#dde2da',word:'#2f4237',
-    exbg:'#f7faf6',exborder:'#d8e0d6',exen:'#2f3f36'};
+    exbg:'#f7faf6',exborder:'#d8e0d6',exen:'#2f3f36',
+    bartext:'#2b322c',gridline:'rgba(43,50,44,.06)',dark:false};
   var PRESETS={
     default: DEFAULT_THEME,
     warm:{bg:'#efe7da',topbar:'#fbf3e6',toolbar:'#f4ead9',panel:'#fffaf0',text:'#3a3228',
           muted:'#8a7d6a',accent:'#b07d4a',border:'#e2d5c1',word:'#4a3d2e',
-          exbg:'#f7efe0',exborder:'#e2d5c1',exen:'#5a4a36'},
+          exbg:'#f7efe0',exborder:'#e2d5c1',exen:'#5a4a36',
+          bartext:'#3a3228',gridline:'rgba(120,90,50,.10)',dark:false},
     dark:{bg:'#171b19',topbar:'#202623',toolbar:'#242b27',panel:'#2a322d',text:'#e7ece6',
           muted:'#9aa79e',accent:'#8fbfa3',border:'#3a443d',word:'#eaf1ea',
-          exbg:'#333c36',exborder:'#46524a',exen:'#dbe6dd'},
+          exbg:'#333c36',exborder:'#46524a',exen:'#dbe6dd',
+          bartext:'#e7ece6',gridline:'rgba(255,255,255,.06)',dark:true},
     contrast:{bg:'#ffffff',topbar:'#000000',toolbar:'#111111',panel:'#ffffff',text:'#000000',
-          muted:'#444444',accent:'#0a63c9',border:'#000000',word:'#000000',
-          exbg:'#ffffff',exborder:'#000000',exen:'#000000'}
+          muted:'#555555',accent:'#0a63c9',border:'#000000',word:'#000000',
+          exbg:'#ffffff',exborder:'#000000',exen:'#000000',
+          bartext:'#ffffff',gridline:'rgba(0,0,0,.10)',dark:false},
+    /* 仲春：淡粉 + 淡绿 */
+    spring:{bg:'#eef4ec',topbar:'#fdf6f8',toolbar:'#f2f8f0',panel:'#ffffff',text:'#3a3a36',
+          muted:'#8a9088',accent:'#c98ba3',border:'#e6ded9',word:'#4a5a4e',
+          exbg:'#fbf6f8',exborder:'#ecdee4',exen:'#3a4a3e',
+          bartext:'#3a3a36',gridline:'rgba(150,120,130,.10)',dark:false},
+    /* 深蓝亚麻：深蓝卡片白字 + 亚麻暖白（手帐） */
+    denim:{bg:'#d9cebb',topbar:'#20293f',toolbar:'#2a3550',panel:'#22304d',text:'#f3ede0',
+          muted:'#c6bca9',accent:'#9db4d6',border:'#3a4a68',word:'#ffffff',
+          exbg:'#2c3c5c',exborder:'#46597c',exen:'#eaf0f7',
+          bartext:'#f3ede0',gridline:'rgba(255,255,255,.07)',dark:true},
+    /* 吉田：日式莫兰迪，深蓝顶栏 + 米背景 + 灰粉 */
+    yoshida:{bg:'#e8d5c4',topbar:'#123e68',toolbar:'#1b4a76',panel:'#fbf4ea',text:'#2c3a48',
+          muted:'#6b696e',accent:'#a86b74',border:'#d8c3ae',word:'#123e68',
+          exbg:'#f3e7d8',exborder:'#dcc9b4',exen:'#2c3a48',
+          bartext:'#f3ede2',gridline:'rgba(18,62,104,.08)',dark:false},
+    /* 莫兰迪三色：淡粉 / 极淡粉 / 灰绿 */
+    morandi:{bg:'#f3e6e8',topbar:'#e7cdd2',toolbar:'#efdfe1',panel:'#fbf5f5',text:'#4a4448',
+          muted:'#928589',accent:'#7fa596',border:'#e5d4d6',word:'#5a5460',
+          exbg:'#f7ecee',exborder:'#e6d6d8',exen:'#4a4448',
+          bartext:'#4a4448',gridline:'rgba(150,130,135,.10)',dark:false},
+    /* 水库浅滩：淡蓝→蓝→淡蓝绿渐变 */
+    reservoir:{bg:'linear-gradient(180deg,#d3e7ee 0%,#a9cad8 46%,#a9cbbf 100%)',
+          topbar:'#bcd9e3',toolbar:'#c6dde5',panel:'#f3fafb',text:'#2a3d42',
+          muted:'#5f7a80',accent:'#3f7d93',border:'#cfe0e4',word:'#235a6d',
+          exbg:'#eaf5f6',exborder:'#d3e6e9',exen:'#2a3d42',
+          bartext:'#24424c',gridline:'rgba(40,90,110,.10)',dark:false}
   };
   var theme={};
   function applyTheme(){
@@ -110,15 +154,30 @@
     r.setProperty('--accent',theme.accent); r.setProperty('--border',theme.border);
     r.setProperty('--word',theme.word);    r.setProperty('--ex-bg',theme.exbg);
     r.setProperty('--ex-border',theme.exborder); r.setProperty('--ex-en',theme.exen);
+    r.setProperty('--bar-text', theme.bartext||theme.text);
+    r.setProperty('--grid-line', theme.gridline||'rgba(43,50,44,.06)');
+    // 按主题深浅设 color-scheme，修复深色下 select 箭头/滚动条看不清
+    try{ document.documentElement.style.colorScheme = theme.dark ? 'dark' : 'light'; }catch(e){}
     var map={bg:'c-bg',topbar:'c-topbar',toolbar:'c-toolbar',panel:'c-panel',text:'c-text',accent:'c-accent'};
-    for(var k in map){ var el=document.getElementById(map[k]); if(el) el.value=theme[k]; }
-    var mt=document.querySelector('meta[name="theme-color"]'); if(mt) mt.setAttribute('content',theme.bg);
+    for(var k in map){ var el=document.getElementById(map[k]); if(el && /^#[0-9a-fA-F]{3,8}$/.test(theme[k]||'')) el.value=theme[k]; }
+    var mt=document.querySelector('meta[name="theme-color"]'); if(mt && /^#/.test(theme.topbar||'')) mt.setAttribute('content',theme.topbar);
   }
-  function loadTheme(){ var t=loadJSON(THEME_KEY); theme=Object.assign({},DEFAULT_THEME,t); applyTheme(); }
+  function applyGrid(){ document.body.setAttribute('data-grid', gridStyle||'none'); }
+  function markActivePreset(name){
+    var bs=document.querySelectorAll('#settings [data-preset]');
+    for(var i=0;i<bs.length;i++){ bs[i].classList.toggle('active', bs[i].dataset.preset===name); }
+  }
+  function guessPreset(){
+    for(var k in PRESETS){ var p=PRESETS[k];
+      if(p.bg===theme.bg && p.panel===theme.panel && p.accent===theme.accent) return k; }
+    return '';
+  }
+  function loadTheme(){ var t=loadJSON(THEME_KEY); theme=Object.assign({},DEFAULT_THEME,t); applyTheme(); markActivePreset(guessPreset()); }
   function setTheme(patch){ theme=Object.assign({},theme,patch); applyTheme(); saveJSON(THEME_KEY,theme); }
 
   // ---------- 音频（全系统语音） ----------
-  function zhRate(){ return (+zhrate.value)/100; }
+  function enRate(){ var v=parseFloat(rate.value); return (v>=0.5&&v<=2)?v:1; }
+  function zhRate(){ var v=parseFloat(zhrate.value); return (v>=0.5&&v<=3)?v:1.4; }
 
   // 词性缩写 → 中文读法
   var POS_MAP={abbr:'缩写',adj:'形容词',adv:'副词',prep:'介词',conj:'连词',pron:'代词',aux:'助动词',art:'冠词',int:'感叹词',num:'数词',vt:'动词',vi:'动词',ad:'副词',n:'名词',a:'形容词',v:'动词'};
@@ -248,7 +307,7 @@
   function speakSys(text, onEnd, lang){
     var NP=nativePlugin();
     if(NP){
-      var wrate=(lang==='zh')? zhRate() : ((+rate.value)/100);
+      var wrate=(lang==='zh')? zhRate() : enRate();
       var vid=(lang==='zh')? voiceZhURI : voiceEnURI;
       var opts={ text:text, lang:(lang==='zh'?'zh':'en'), rate:wrate };
       if(vid) opts.voiceId=vid;
@@ -276,7 +335,7 @@
       }
       u.lang = pick ? pick.lang : ((lang==='zh')?'zh-CN':'en-US');
       if(pick) u.voice=pick;
-      u.rate = (lang==='zh')? zhRate() : ((+rate.value)/100);
+      u.rate = (lang==='zh')? zhRate() : enRate();
       var ended=false;
       u.onend=function(){ CUR_UTTER=null; if(ended) return; ended=true; onEnd&&onEnd(); };
       u.onerror=function(){ CUR_UTTER=null; if(ended) return; ended=true; onEnd&&onEnd(); };
@@ -521,9 +580,23 @@
   }
 
   function toggleKnown(w){
-    known[w] = isMarked(known,w) ? -Date.now() : Date.now();
+    var willKnown = !isMarked(known,w);
+    known[w] = willKnown ? Date.now() : -Date.now();
     saveJSON(KNOWN_KEY,known);
-    if(hideKnown){ render(true); return; }
+    if(hideKnown){
+      // 隐藏模式下不整页重排（replaceChildren 会把 scrollTop 清零导致跳回顶部）：只把这一张淡出移除
+      var all=grid.querySelectorAll('.card');
+      for(var j=0;j<all.length;j++){
+        if(all[j].dataset.w!==w) continue;
+        (function(el){
+          el.style.transition='opacity .18s, transform .18s';
+          el.style.opacity='0'; el.style.transform='scale(.96)';
+          setTimeout(function(){ if(el&&el.parentNode) el.parentNode.removeChild(el); },180);
+        })(all[j]);
+      }
+      statsEl.textContent='已过 '+knownCount()+' · 共 '+ALL.length+' · 当前 '+visibleCount();
+      return;
+    }
     var cards=grid.querySelectorAll('.card');
     for(var i=0;i<cards.length;i++){
       if(cards[i].dataset.w===w){ cards[i].classList.toggle('known', isMarked(known,w)); }
@@ -720,11 +793,12 @@
   pageSizeSel.addEventListener('change', function(){ page=1; render(); });
   document.getElementById('prev').addEventListener('click', function(){ if(page>1){ page--; render(); } });
   document.getElementById('next').addEventListener('click', function(){ page++; render(); });
-  rate.addEventListener('input', function(){ rateVal.textContent=(rate.value/100).toFixed(1)+'×'; rate.style.setProperty('--p',(rate.value-50)+'%'); saveUI(); });
-  zhrate.addEventListener('input', function(){ zhrateVal.textContent=(zhrate.value/100).toFixed(1)+'×'; zhrate.style.setProperty('--p',((zhrate.value-100)/2)+'%'); saveUI(); });
+  rate.addEventListener('change', function(){ saveUI(); });
+  zhrate.addEventListener('change', function(){ saveUI(); });
   enRepSel.addEventListener('change', function(){ enRep=+enRepSel.value; saveUI(); });
   zhRepSel.addEventListener('change', function(){ zhRep=+zhRepSel.value; saveUI(); });
-  gapMsEl.addEventListener('input', function(){ gapMs=+gapMsEl.value; gapVal.textContent=gapMs+'ms'; gapMsEl.style.setProperty('--p',(gapMs/1500*100)+'%'); saveUI(); });
+  gapMsEl.addEventListener('change', function(){ gapMs=+gapMsEl.value; saveUI(); });
+  if(gridStyleSel) gridStyleSel.addEventListener('change', function(){ gridStyle=gridStyleSel.value; applyGrid(); saveUI(); });
   var btnTestSpeak=document.getElementById('btnTestSpeak');
   if(btnTestSpeak) btnTestSpeak.addEventListener('click', function(){
     unlockSpeech();
@@ -750,28 +824,46 @@
   document.getElementById('closeSettings2').addEventListener('click', closeSettings);
   dlg.addEventListener('click', function(e){ if(e.target===dlg) closeSettings(); });
   dlg.querySelectorAll('[data-preset]').forEach(function(b){
-    b.addEventListener('click', function(){ setTheme(PRESETS[b.dataset.preset]); });
+    b.addEventListener('click', function(){ setTheme(PRESETS[b.dataset.preset]); markActivePreset(b.dataset.preset); });
   });
   var themeInputs={bg:'c-bg',topbar:'c-topbar',toolbar:'c-toolbar',panel:'c-panel',text:'c-text',accent:'c-accent'};
   Object.keys(themeInputs).forEach(function(key){
     var el=document.getElementById(themeInputs[key]);
-    if(el) el.addEventListener('input', function(){ var p={}; p[key]=el.value; setTheme(p); });
+    if(el) el.addEventListener('input', function(){ var p={}; p[key]=el.value; setTheme(p); markActivePreset(''); });
   });
-  document.getElementById('resetTheme').addEventListener('click', function(){ setTheme(DEFAULT_THEME); });
+  document.getElementById('resetTheme').addEventListener('click', function(){ setTheme(DEFAULT_THEME); markActivePreset('default'); });
+
+  // 右下角悬浮：折叠/展开顶部栏（设置入口在展开后的顶栏里）
+  var fabCollapse=document.getElementById('fabCollapse');
+  if(fabCollapse) fabCollapse.addEventListener('click', function(){
+    var on=document.body.classList.toggle('collapsed');
+    fabCollapse.setAttribute('title', on?'展开顶部栏':'收起顶部栏');
+    fabCollapse.setAttribute('aria-label', on?'展开顶部栏':'收起顶部栏');
+    saveUI();
+  });
 
   // 首次触摸/点击时解锁系统语音（iOS 必需）
   ['pointerdown','touchstart','click'].forEach(function(ev){
     document.addEventListener(ev, unlockSpeech, {once:true, capture:true});
   });
+  // 让 iOS 上 button:active（按下才变色）稳定生效
+  document.addEventListener('touchstart', function(){}, {passive:true});
 
   // ---------- 初始化 ----------
+  fillRateSelects();
+  fillGapSelect();
   loadUI();
   loadNativeVoices();
-  rateVal.textContent=(rate.value/100).toFixed(1)+'×';
-  zhrateVal.textContent=(zhrate.value/100).toFixed(1)+'×';
-  rate.style.setProperty('--p',(rate.value-50)+'%');
-  zhrate.style.setProperty('--p',((zhrate.value-100)/2)+'%');
+  applyGrid();
   loadTheme();
+  // 调试/分享：URL 可指定主题与纹路，如 ?theme=denim&grid=wide
+  try{
+    var qp=new URLSearchParams(location.search);
+    var th=qp.get('theme'); if(th && PRESETS[th]){ setTheme(PRESETS[th]); markActivePreset(th); }
+    var gd=qp.get('grid'); if(gd){ gridStyle=gd; applyGrid(); }
+    if(qp.get('collapse')==='1') document.body.classList.add('collapsed');
+    if(qp.get('settings')==='1') openSettings();
+  }catch(e){}
   known=loadJSON(KNOWN_KEY);
   visited=loadJSON(VISITED_KEY);
   HL=loadJSON(HL_KEY);
