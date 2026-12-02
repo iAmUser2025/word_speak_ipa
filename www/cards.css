@@ -11,6 +11,7 @@
 }
 *{box-sizing:border-box;}
 html,body{height:100%;margin:0;}
+:root{--safe-top-gap:60px;}
 body{
   font-family:-apple-system,"Segoe UI","Microsoft YaHei",Roboto,Helvetica,Arial,sans-serif;
   color:var(--text); background:var(--bg);
@@ -18,9 +19,9 @@ body{
 }
 /* 铺满到屏幕四边（含灵动岛/home 横条区）；展开时顶栏自己按安全区下移，折叠时隐藏顶栏→卡片铺满到顶/底 */
 #topbar{
-  height:calc(48px + max(env(safe-area-inset-top, 0px), 60px)); flex:0 0 auto;
+  height:auto; flex:0 0 auto;
   display:flex; align-items:center; gap:14px;
-  padding:max(env(safe-area-inset-top, 0px), 60px) 16px 0; background:var(--topbar); color:var(--bar-text);
+  padding:var(--safe-top-gap, 60px) 16px 8px; background:var(--topbar); color:var(--bar-text);
   border-bottom:1px solid var(--border); box-shadow:var(--shadow-sm); z-index:20;
 }
 .brand{font-weight:700; letter-spacing:.3px;
@@ -188,7 +189,7 @@ body.collapsed #topbar, body.collapsed #toolbar{display:none;}
 #grid{-webkit-tap-highlight-color:transparent;}
 
 @media (max-width:640px){
-  #topbar{height:auto; flex:0 0 auto; padding:calc(8px + max(env(safe-area-inset-top, 0px), 60px)) 10px 8px; gap:8px;}
+  #topbar{height:auto; flex:0 0 auto; padding:var(--safe-top-gap, 60px) 10px 8px; gap:8px;}
   .hint{display:none;}
   .brand{font-size:15px; flex:1;}
   #btnSettings{padding:5px 12px;}

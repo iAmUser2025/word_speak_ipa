@@ -29,6 +29,7 @@
   var gapVal=document.getElementById('gapVal');
   var voiceEnSel=document.getElementById('voiceEn');
   var voiceZhSel=document.getElementById('voiceZh');
+  var topGapInput=document.getElementById('topGap');
 
   // ---------- 状态 ----------
   var ZH_SPEAK = true;         // 离线版：英文、中文都走系统语音
@@ -45,6 +46,7 @@
   var enRep=3, zhRep=1, gapMs=0;   // 点单词：英文次数/中文次数；英→中停顿(ms)
   var voiceEnURI='', voiceZhURI=''; // 选定的语音（voiceURI，空=自动）
   var gridStyle='none';         // 背景纹路
+  var topGap=60;                // 顶栏距屏幕顶端距离(px)，避开灵动岛/状态栏
 
   var KNOWN_KEY='vocab_known_v1';
   var VISITED_KEY='vocab_visited_v1';
@@ -219,7 +221,7 @@
   function saveUI(touch){
     saveJSON(UI_KEY,{ rate:enRate(), zhrate:zhRate(), size:+pageSizeSel.value,
       page:page, enRep:enRep, zhRep:zhRep, gapMs:gapMs, voiceEn:voiceEnURI, voiceZh:voiceZhURI,
-      gridStyle:gridStyle }, !touch);
+      gridStyle:gridStyle, topGap:topGap }, !touch);
   }
   function loadUI(){
     var u=loadJSON(UI_KEY);
@@ -233,9 +235,13 @@
     if(u.voiceEn) voiceEnURI=u.voiceEn;
     if(u.voiceZh) voiceZhURI=u.voiceZh;
     if(u.gridStyle) gridStyle=u.gridStyle;
+    if(u.topGap!=null && u.topGap>=0 && u.topGap<=200) topGap=+u.topGap;
     enRepSel.value=enRep; zhRepSel.value=zhRep;
     if(gridStyleSel) gridStyleSel.value=gridStyle;
+    if(topGapInput) topGapInput.value=topGap;
+    applyTopGap();
   }
+  function applyTopGap(){ try{ document.documentElement.style.setProperty('--safe-top-gap', (topGap|0)+'px'); }catch(e){} }
 
   // ---------- 主题 ----------
   var DEFAULT_THEME={bg:'#e8ebe6',topbar:'#ffffff',toolbar:'#f6f8f4',panel:'#ffffff',
@@ -937,6 +943,7 @@
   zhRepSel.addEventListener('change', function(){ zhRep=+zhRepSel.value; saveUI(true); });
   gapMsEl.addEventListener('change', function(){ gapMs=+gapMsEl.value; saveUI(true); });
   if(gridStyleSel) gridStyleSel.addEventListener('change', function(){ gridStyle=gridStyleSel.value; applyGrid(); saveUI(true); });
+  if(topGapInput) topGapInput.addEventListener('input', function(){ var v=parseInt(topGapInput.value,10); if(isNaN(v)) return; if(v<0)v=0; if(v>200)v=200; topGap=v; applyTopGap(); saveUI(true); });
   var btnTestSpeak=document.getElementById('btnTestSpeak');
   if(btnTestSpeak) btnTestSpeak.addEventListener('click', function(){
     unlockSpeech();
