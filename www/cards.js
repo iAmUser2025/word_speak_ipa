@@ -30,6 +30,8 @@
   var voiceEnSel=document.getElementById('voiceEn');
   var voiceZhSel=document.getElementById('voiceZh');
   var topGapInput=document.getElementById('topGap');
+  var bottomGapInput=document.getElementById('bottomGap');
+  var exRetapInput=document.getElementById('exRetap');
 
   // ---------- 状态 ----------
   var ZH_SPEAK = true;         // 离线版：英文、中文都走系统语音
@@ -42,11 +44,16 @@
   var page=1, size=48;
   var hideKnown=false;
   var chainOn=false, chainToken=0, chainTimer=null, chainEl=null;
+  // 防「快速重复点同一例句 → 反复从头读、只抽第一个音」：正在读的句子在冷静期内重复点不打断，继续读；
+  // 距开始超过 exRetapMs 才视为「想重读」，从头重来。默认 3000ms，可在设置里自定。
+  var exRetapMs=3000;
+  var exReadingEl=null, exReadStartAt=0;
   var suppressClickUntil=0;    // 刚选中文本/刚长按放大，抑制随后的 click 朗读
   var enRep=3, zhRep=1, gapMs=0;   // 点单词：英文次数/中文次数；英→中停顿(ms)
   var voiceEnURI='', voiceZhURI=''; // 选定的语音（voiceURI，空=自动）
   var gridStyle='none';         // 背景纹路
   var topGap=60;                // 顶栏距屏幕顶端距离(px)，避开灵动岛/状态栏
+  var bottomGap=34;             // 折叠态底部留空(px)，避开 home 横条
 
   var KNOWN_KEY='vocab_known_v1';
   var VISITED_KEY='vocab_visited_v1';
@@ -221,7 +228,7 @@
   function saveUI(touch){
     saveJSON(UI_KEY,{ rate:enRate(), zhrate:zhRate(), size:+pageSizeSel.value,
       page:page, enRep:enRep, zhRep:zhRep, gapMs:gapMs, voiceEn:voiceEnURI, voiceZh:voiceZhURI,
-      gridStyle:gridStyle, topGap:topGap }, !touch);
+      gridStyle:gridStyle, topGap:topGap, bottomGap:bottomGap, exRetap:exRetapMs }, !touch);
   }
   function loadUI(){
     var u=loadJSON(UI_KEY);
@@ -236,12 +243,17 @@
     if(u.voiceZh) voiceZhURI=u.voiceZh;
     if(u.gridStyle) gridStyle=u.gridStyle;
     if(u.topGap!=null && u.topGap>=0 && u.topGap<=200) topGap=+u.topGap;
+    if(u.bottomGap!=null && u.bottomGap>=0 && u.bottomGap<=200) bottomGap=+u.bottomGap;
+    if(u.exRetap!=null && u.exRetap>=500 && u.exRetap<=10000) exRetapMs=+u.exRetap;
     enRepSel.value=enRep; zhRepSel.value=zhRep;
     if(gridStyleSel) gridStyleSel.value=gridStyle;
     if(topGapInput) topGapInput.value=topGap;
-    applyTopGap();
+    if(bottomGapInput) bottomGapInput.value=bottomGap;
+    if(exRetapInput) exRetapInput.value=exRetapMs;
+    applyTopGap(); applyBottomGap();
   }
   function applyTopGap(){ try{ document.documentElement.style.setProperty('--safe-top-gap', (topGap|0)+'px'); }catch(e){} }
+  function applyBottomGap(){ try{ document.documentElement.style.setProperty('--bottom-gap', (bottomGap|0)+'px'); }catch(e){} }
 
   // ---------- 主题 ----------
   var DEFAULT_THEME={bg:'#e8ebe6',topbar:'#ffffff',toolbar:'#f6f8f4',panel:'#ffffff',
@@ -554,6 +566,7 @@
     chainToken++;
     if(chainTimer){ clearTimeout(chainTimer); chainTimer=null; }
     if(chainEl){ chainEl.classList.remove('speaking'); chainEl=null; }
+    exReadingEl=null;
     speechCancel();
   }
 
@@ -600,10 +613,18 @@
       if(same){ stopChain(); return; }
       startChain(steps, exEl); tipText('连读中：'+steps[0].text);
     } else {
+      var now=Date.now();
+      // 同一例句还在读、且距开始不到冷静期 → 「我已在读」，不打断，接着读（消除快速连点造成的抽动）
+      if(exReadingEl===exEl && (now-exReadStartAt)<exRetapMs){
+        flashEl(exEl);
+        tipText('正在朗读…（再点会重读，需间隔 '+(exRetapMs/1000)+' 秒）');
+        return;
+      }
       flashEl(exEl);
       stopChain();
       var token=++chainToken;
-      playSeq(steps,0,token,null);
+      exReadingEl=exEl; exReadStartAt=now;
+      playSeq(steps,0,token,function(){ if(exReadingEl===exEl && token===chainToken) exReadingEl=null; });
     }
   }
 
@@ -944,6 +965,8 @@
   gapMsEl.addEventListener('change', function(){ gapMs=+gapMsEl.value; saveUI(true); });
   if(gridStyleSel) gridStyleSel.addEventListener('change', function(){ gridStyle=gridStyleSel.value; applyGrid(); saveUI(true); });
   if(topGapInput) topGapInput.addEventListener('input', function(){ var v=parseInt(topGapInput.value,10); if(isNaN(v)) return; if(v<0)v=0; if(v>200)v=200; topGap=v; applyTopGap(); saveUI(true); });
+  if(bottomGapInput) bottomGapInput.addEventListener('input', function(){ var v=parseInt(bottomGapInput.value,10); if(isNaN(v)) return; if(v<0)v=0; if(v>200)v=200; bottomGap=v; applyBottomGap(); saveUI(true); });
+  if(exRetapInput) exRetapInput.addEventListener('input', function(){ var v=parseInt(exRetapInput.value,10); if(isNaN(v)) return; if(v<500)v=500; if(v>10000)v=10000; exRetapMs=v; saveUI(true); });
   var btnTestSpeak=document.getElementById('btnTestSpeak');
   if(btnTestSpeak) btnTestSpeak.addEventListener('click', function(){
     unlockSpeech();

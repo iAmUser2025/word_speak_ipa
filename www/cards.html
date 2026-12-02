@@ -90,6 +90,7 @@
       <div class="srow"><label>英文→中文停顿</label>
         <select id="gapMs"></select>
       </div>
+      <div class="srow"><label>例句重读间隔(ms)</label><input type="number" id="exRetap" min="500" max="10000" step="250" value="3000" inputmode="numeric" style="width:96px"></div>
       <div class="srow"><label>测试声音</label><button id="btnTestSpeak" type="button">🔊 试一下</button></div>
       <div class="srow"><label>语音诊断</label><button id="btnVoiceDiag" type="button">诊断</button></div>
       <div class="srow"><label>英文语音</label><select id="voiceEn"></select></div>
@@ -107,6 +108,7 @@
         <button data-preset="reservoir">水库浅滩</button>
       </div>
       <div class="srow"><label>距顶部距离(px)</label><input type="number" id="topGap" min="0" max="200" step="2" value="60" inputmode="numeric" style="width:84px"></div>
+      <div class="srow"><label>底部留空(px)</label><input type="number" id="bottomGap" min="0" max="200" step="2" value="34" inputmode="numeric" style="width:84px"></div>
       <div class="srow"><label>背景纹路</label>
         <select id="gridStyle">
           <option value="none">无</option>

@@ -11,7 +11,7 @@
 }
 *{box-sizing:border-box;}
 html,body{height:100%;margin:0;}
-:root{--safe-top-gap:60px;}
+:root{--safe-top-gap:60px;--bottom-gap:34px;}
 body{
   font-family:-apple-system,"Segoe UI","Microsoft YaHei",Roboto,Helvetica,Arial,sans-serif;
   color:var(--text); background:var(--bg);
@@ -63,6 +63,10 @@ button:active{transform:translateY(1px); background:var(--accent-weak); border-c
   display:flex; align-items:flex-start; gap:14px;
 }
 .mcol{ flex:1 1 0; min-width:0; display:flex; flex-direction:column; gap:14px; }
+/* 折叠态：在每列首尾各放一块内容流内的 spacer（随内容滚动，滚到顶时把首卡顶到安全区下，继续滚就滚走、后词进入安全区被遮）；展开态无首 spacer（顶栏已让开） */
+.mcol::before{ content:none; }
+body.collapsed .mcol::before{ content:''; flex:0 0 var(--safe-top-gap,60px); }
+.mcol::after{ content:''; flex:0 0 var(--bottom-gap,34px); }
 #grid::-webkit-scrollbar{width:11px;}
 #grid::-webkit-scrollbar-thumb{background:#c2ccc2;border-radius:7px;border:2px solid transparent;background-clip:padding-box;}
 
