@@ -15,6 +15,9 @@ body{
   font-family:-apple-system,"Segoe UI","Microsoft YaHei",Roboto,Helvetica,Arial,sans-serif;
   color:var(--text); background:var(--bg);
   display:flex; flex-direction:column; overflow:hidden;
+  /* iOS 安全区：顶部刘海/灵动岛 + 底部横条。留白处露出主题背景（不再是白条），内容整体避开 */
+  padding-top:env(safe-area-inset-top, 0px);
+  padding-bottom:env(safe-area-inset-bottom, 0px);
 }
 #topbar{
   height:48px; flex:0 0 48px; display:flex; align-items:center; gap:14px;
@@ -103,7 +106,7 @@ body[data-grid="dots"] #grid{background-image:radial-gradient(var(--grid-line) 1
 
 ::highlight(userhl){ background:rgba(255,214,92,.85); color:inherit; }
 
-#tip{position:fixed; left:16px; right:74px; bottom:14px; z-index:300; max-width:min(72vw,560px);
+#tip{position:fixed; left:16px; right:74px; bottom:calc(14px + env(safe-area-inset-bottom,0px)); z-index:300; max-width:min(72vw,560px);
   padding:6px 12px; border-radius:999px; font-size:12px; color:var(--muted);
   background:var(--panel); border:1px solid var(--border); box-shadow:var(--shadow-sm);
   white-space:nowrap; overflow:hidden; text-overflow:ellipsis; pointer-events:none; user-select:none;}
@@ -200,7 +203,7 @@ body.collapsed #topbar, body.collapsed #toolbar{display:none;}
   #grid{padding:10px 10px 96px; gap:10px;}
   .card{padding:12px 12px 10px; min-height:0;}
   .card .w{font-size:19px;}
-  #tip{left:10px; right:66px; bottom:12px; max-width:none; font-size:12px;}
+  #tip{left:10px; right:66px; bottom:calc(12px + env(safe-area-inset-bottom,0px)); max-width:none; font-size:12px;}
   #magnify{max-width:80vw;}
   #settings{padding:8px;}
   .settings-card{width:100%; max-height:90vh;}

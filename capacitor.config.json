@@ -3,7 +3,7 @@
   "appName": "单词卡",
   "webDir": "www",
   "ios": {
-    "contentInset": "always",
+    "contentInset": "never",
     "backgroundColor": "#e8ebe6"
   }
 }
