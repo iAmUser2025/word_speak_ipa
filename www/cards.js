@@ -58,27 +58,52 @@
   function debounce(fn,ms){ var t; return function(){ clearTimeout(t); t=setTimeout(fn,ms); }; }
 
   // ---------- 本地存储 + 云端同步（Supabase） ----------
-  // 本地 localStorage 当离线缓存；改动后防抖把整包状态推到云端；启动时先从云端拉回。
+  // localStorage 当离线缓存；改动后节流把整包状态推到云端；启动按时间戳双向合并。
   var SUPABASE_URL='https://vkrcaaitjumoadkicnki.supabase.co';
   var SUPABASE_KEY='sb_publishable_WzENHF-OgElP3rg8Q5XKvQ_xC-28WeW';
   var STATE_KEYS=[KNOWN_KEY, VISITED_KEY, HL_KEY, THEME_KEY, UI_KEY];
+  var MTIME_KEY='vocab_mtime_v1';       // 最后一次「真实改动」时间(ms)，用于本地/云端比新旧
+  var LASTPULL_KEY='vocab_lastPull_v1'; // 上次成功拉取时间(ms)
+  var DIRTY_KEY='vocab_dirty_v1';       // 有未推送改动
+  var COUNT_KEY='vocab_sync_count_v1';  // 今日拉/推计数
+
+  var MTIME=0;              // 内存中的最后改动时间
+  var dirty=false;          // 是否有未推送的改动
+  var syncState='idle';     // 'syncing' 拉取期间禁止上传；'ready' 允许
+  var pushing=false;
+  var lastPullAt=0;
+  var pushTimer=null, pushMaxTimer=null;
+
+  // ---- 时间戳编解码：存储用「秒 + base36」压缩体积；兼容旧的毫秒数字 ----
+  function encTs(ms){ return Math.floor(ms/1000).toString(36); }   // 1733155500123 -> "snvjcc"
+  function decTs(v){
+    if(v==null) return 0;
+    if(typeof v==='number') return v;                 // 旧数据：13 位毫秒
+    var s=String(v), neg=false;
+    if(s.charAt(0)==='-'){ neg=true; s=s.slice(1); }
+    var n=parseInt(s,36);
+    if(isNaN(n)) return 0;
+    n*=1000;
+    return neg ? -n : n;
+  }
+  function markVal(on){ return (on? '':'-')+encTs(Date.now()); }
 
   function loadJSON(k){ try{ return JSON.parse(localStorage.getItem(k)||'{}')||{}; }catch(e){ return {}; } }
-  function saveJSON(k,v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} cloudPush(); }
+  function loadMtime(){ MTIME=+(localStorage.getItem(MTIME_KEY)||0)||0; dirty=(localStorage.getItem(DIRTY_KEY)==='1'); }
+  function bumpMtime(){ MTIME=Date.now(); try{ localStorage.setItem(MTIME_KEY,String(MTIME)); }catch(e){} dirty=true; try{ localStorage.setItem(DIRTY_KEY,'1'); }catch(e){} }
+  function saveJSON(k,v,noTouch){
+    try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){}
+    if(noTouch) return;          // 仅持久化(如翻页)，不算真实改动、不上传
+    bumpMtime(); cloudPush();
+  }
 
   function sbHeaders(){ return { 'apikey':SUPABASE_KEY, 'Authorization':'Bearer '+SUPABASE_KEY, 'Content-Type':'application/json' }; }
   function collectState(){
-    var o={};
+    var o={ _mtime:MTIME };
     for(var i=0;i<STATE_KEYS.length;i++){ var k=STATE_KEYS[i];
       try{ o[k]=JSON.parse(localStorage.getItem(k)||'null'); }catch(e){ o[k]=null; }
     }
     return o;
-  }
-  function applyState(o){
-    if(!o) return;
-    for(var i=0;i<STATE_KEYS.length;i++){ var k=STATE_KEYS[i];
-      if(o[k]!=null){ try{ localStorage.setItem(k, JSON.stringify(o[k])); }catch(e){} }
-    }
   }
   // 拉云端：返回 Promise<state|null>（null=无数据/失败）
   function cloudPull(){
@@ -88,23 +113,94 @@
       .then(function(rows){ if(rows && rows[0] && rows[0].data) return rows[0].data; return null; })
       .catch(function(){ return null; });
   }
-  var pushTimer=null;
+
+  // 上传节流：debounce 1s；连续狂改最多攒 5s 强制冲刷一次
   function cloudPush(){
     if(!window.fetch) return;
+    if(syncState==='syncing') return;          // 拉取未完成，禁止上传
+    dirty=true; try{ localStorage.setItem(DIRTY_KEY,'1'); }catch(e){}
     clearTimeout(pushTimer);
-    pushTimer=setTimeout(doPush, 800);
+    pushTimer=setTimeout(function(){ doPush(false); }, 1000);
+    if(!pushMaxTimer){ pushMaxTimer=setTimeout(function(){ pushMaxTimer=null; doPush(false); }, 5000); }
   }
-  function doPush(){
+  function doPush(keepalive){
     if(!window.fetch) return;
+    if(syncState==='syncing') return;
+    clearTimeout(pushTimer); pushTimer=null;
+    if(pushMaxTimer){ clearTimeout(pushMaxTimer); pushMaxTimer=null; }
+    if(pushing) return;
+    pushing=true;
     try{
       var body=JSON.stringify([{ id:'main', data:collectState(), updated_at:new Date().toISOString() }]);
       var h=sbHeaders(); h['Prefer']='resolution=merge-duplicates,return=minimal';
-      fetch(SUPABASE_URL+'/rest/v1/card_state',{ method:'POST', headers:h, body:body, cache:'no-store' }).catch(function(){});
-    }catch(e){}
+      var opts={ method:'POST', headers:h, body:body, cache:'no-store' };
+      if(keepalive) opts.keepalive=true;
+      fetch(SUPABASE_URL+'/rest/v1/card_state',opts).then(function(r){
+        pushing=false;
+        if(r && r.ok){ dirty=false; try{ localStorage.removeItem(DIRTY_KEY); }catch(e){} countPush(); }
+      }).catch(function(){ pushing=false; });
+    }catch(e){ pushing=false; }
   }
-  function knownCount(){ var n=0; for(var k in known){ if(+known[k]>0) n++; } return n; }
-  // 标记值：>0 已标记(值为时间戳)，<0 已取消(值为负时间戳)
-  function isMarked(obj,k){ return (+obj[k]||0) > 0; }
+  // 切后台/关页面：立即冲刷（keepalive 让请求在页面销毁后仍尽量发出）
+  function flushPush(){
+    if(syncState==='syncing') return;
+    if(!dirty && !pushTimer) return;
+    doPush(true);
+  }
+  function saveLastPull(){ try{ localStorage.setItem(LASTPULL_KEY,String(lastPullAt)); }catch(e){} }
+
+  // ---- 同步计数（本地自记，不依赖 Supabase 1 天日志） ----
+  function todayStr(){ var d=new Date(); return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2); }
+  function loadCount(){ try{ var c=JSON.parse(localStorage.getItem(COUNT_KEY)||'{}'); if(!c||c.date!==todayStr()) c={date:todayStr(),pull:0,push:0}; if(c.pull==null)c.pull=0; if(c.push==null)c.push=0; return c; }catch(e){ return {date:todayStr(),pull:0,push:0}; } }
+  function saveCount(c){ try{ localStorage.setItem(COUNT_KEY,JSON.stringify(c)); }catch(e){} }
+  function countPull(){ var c=loadCount(); c.pull++; saveCount(c); }
+  function countPush(){ var c=loadCount(); c.push++; saveCount(c); }
+
+  // ---- 合并（本地 vs 云端）：known/visited 逐词取较新；HL 并集；theme/ui 取整侧较新 ----
+  function mergeMarks(a,b){
+    var out={}, k;
+    for(k in a){ if(Object.prototype.hasOwnProperty.call(a,k)) out[k]=a[k]; }
+    for(k in b){ if(!Object.prototype.hasOwnProperty.call(b,k)) continue;
+      if(!(k in out)){ out[k]=b[k]; continue; }
+      if(Math.abs(decTs(b[k])) > Math.abs(decTs(out[k]))) out[k]=b[k];
+    }
+    return out;
+  }
+  function mergeHL(a,b){
+    var out={}, k;
+    for(k in a){ if(Object.prototype.hasOwnProperty.call(a,k)) out[k]=(a[k]||[]).slice(); }
+    for(k in b){ if(!Object.prototype.hasOwnProperty.call(b,k)) continue;
+      if(!out[k]){ out[k]=(b[k]||[]).slice(); continue; }
+      (b[k]||[]).forEach(function(r){
+        var dup=out[k].some(function(x){ return x.f===r.f && x.s===r.s && x.e===r.e; });
+        if(!dup) out[k].push(r);
+      });
+    }
+    return out;
+  }
+  function mergeCloud(cloud){
+    var ck=cloud[KNOWN_KEY]||{}, cv=cloud[VISITED_KEY]||{}, ch=cloud[HL_KEY]||{};
+    known=mergeMarks(known, ck);       try{ localStorage.setItem(KNOWN_KEY, JSON.stringify(known)); }catch(e){}
+    visited=mergeMarks(visited, cv);   try{ localStorage.setItem(VISITED_KEY, JSON.stringify(visited)); }catch(e){}
+    HL=mergeHL(HL, ch);                try{ localStorage.setItem(HL_KEY, JSON.stringify(HL)); }catch(e){}
+    // theme/ui 整对象：谁的整体改动更新就用谁的
+    if((+cloud._mtime||0) > MTIME){
+      if(cloud[THEME_KEY]!=null){ try{ localStorage.setItem(THEME_KEY, JSON.stringify(cloud[THEME_KEY])); }catch(e){} }
+      if(cloud[UI_KEY]!=null){ try{ localStorage.setItem(UI_KEY, JSON.stringify(cloud[UI_KEY])); }catch(e){} }
+      MTIME=+cloud._mtime||MTIME; try{ localStorage.setItem(MTIME_KEY,String(MTIME)); }catch(e){}
+    }
+  }
+  function hasLocalData(){
+    var k;
+    for(k in known){ if(Math.abs(decTs(known[k]))>0) return true; }
+    for(k in visited){ if(Math.abs(decTs(visited[k]))>0) return true; }
+    for(k in HL){ if(HL[k] && HL[k].length) return true; }
+    return false;
+  }
+
+  function knownCount(){ var n=0; for(var k in known){ if(decTs(known[k])>0) n++; } return n; }
+  // 标记值：>0 已标记(值=时间戳)，<0 已取消(负时间戳)；兼容旧毫秒数字与 base36 秒
+  function isMarked(obj,k){ return decTs(obj[k]) > 0; }
 
   // ---------- 下拉选项（语速/停顿，替代滑块，手机好点选） ----------
   function fillRateSelects(){
@@ -120,10 +216,10 @@
   function pickSelect(sel, val){ if(!sel) return; for(var i=0;i<sel.options.length;i++){ if(sel.options[i].value===val){ sel.value=val; return; } } }
 
   // ---------- 界面记忆：语速/每页/页码/朗读设置 ----------
-  function saveUI(){
+  function saveUI(touch){
     saveJSON(UI_KEY,{ rate:enRate(), zhrate:zhRate(), size:+pageSizeSel.value,
       page:page, enRep:enRep, zhRep:zhRep, gapMs:gapMs, voiceEn:voiceEnURI, voiceZh:voiceZhURI,
-      gridStyle:gridStyle });
+      gridStyle:gridStyle }, !touch);
   }
   function loadUI(){
     var u=loadJSON(UI_KEY);
@@ -623,7 +719,7 @@
 
   function toggleKnown(w){
     var willKnown = !isMarked(known,w);
-    known[w] = willKnown ? Date.now() : -Date.now();
+    known[w] = markVal(willKnown);
     saveJSON(KNOWN_KEY,known);
     if(hideKnown){
       // 隐藏模式下不整页重排（replaceChildren 会把 scrollTop 清零导致跳回顶部）：只把这一张淡出移除
@@ -647,7 +743,7 @@
   }
 
   function toggleVisited(w, card){
-    visited[w] = isMarked(visited,w) ? -Date.now() : Date.now();
+    visited[w] = markVal(!isMarked(visited,w));
     saveJSON(VISITED_KEY,visited);
     if(card) card.classList.toggle('visited', isMarked(visited,w));
   }
@@ -835,12 +931,12 @@
   pageSizeSel.addEventListener('change', function(){ page=1; render(); });
   document.getElementById('prev').addEventListener('click', function(){ if(page>1){ page--; render(); } });
   document.getElementById('next').addEventListener('click', function(){ page++; render(); });
-  rate.addEventListener('change', function(){ saveUI(); });
-  zhrate.addEventListener('change', function(){ saveUI(); });
-  enRepSel.addEventListener('change', function(){ enRep=+enRepSel.value; saveUI(); });
-  zhRepSel.addEventListener('change', function(){ zhRep=+zhRepSel.value; saveUI(); });
-  gapMsEl.addEventListener('change', function(){ gapMs=+gapMsEl.value; saveUI(); });
-  if(gridStyleSel) gridStyleSel.addEventListener('change', function(){ gridStyle=gridStyleSel.value; applyGrid(); saveUI(); });
+  rate.addEventListener('change', function(){ saveUI(true); });
+  zhrate.addEventListener('change', function(){ saveUI(true); });
+  enRepSel.addEventListener('change', function(){ enRep=+enRepSel.value; saveUI(true); });
+  zhRepSel.addEventListener('change', function(){ zhRep=+zhRepSel.value; saveUI(true); });
+  gapMsEl.addEventListener('change', function(){ gapMs=+gapMsEl.value; saveUI(true); });
+  if(gridStyleSel) gridStyleSel.addEventListener('change', function(){ gridStyle=gridStyleSel.value; applyGrid(); saveUI(true); });
   var btnTestSpeak=document.getElementById('btnTestSpeak');
   if(btnTestSpeak) btnTestSpeak.addEventListener('click', function(){
     unlockSpeech();
@@ -849,8 +945,8 @@
   });
   var btnVoiceDiag=document.getElementById('btnVoiceDiag');
   if(btnVoiceDiag) btnVoiceDiag.addEventListener('click', function(){ unlockSpeech(); runVoiceDiag(); });
-  if(voiceEnSel) voiceEnSel.addEventListener('change', function(){ voiceEnURI=voiceEnSel.value||''; saveUI(); unlockSpeech(); speakEn('hello'); });
-  if(voiceZhSel) voiceZhSel.addEventListener('change', function(){ voiceZhURI=voiceZhSel.value||''; saveUI(); unlockSpeech(); speakZh('你好'); });
+  if(voiceEnSel) voiceEnSel.addEventListener('change', function(){ voiceEnURI=voiceEnSel.value||''; saveUI(true); unlockSpeech(); speakEn('hello'); });
+  if(voiceZhSel) voiceZhSel.addEventListener('change', function(){ voiceZhURI=voiceZhSel.value||''; saveUI(true); unlockSpeech(); speakZh('你好'); });
 
   var rzT;
   window.addEventListener('resize', function(){ clearTimeout(rzT); rzT=setTimeout(function(){ var s=grid.scrollTop; render(); grid.scrollTop=s; }, 180); });
@@ -874,6 +970,31 @@
     if(el) el.addEventListener('input', function(){ var p={}; p[key]=el.value; setTheme(p); markActivePreset(''); });
   });
   document.getElementById('resetTheme').addEventListener('click', function(){ setTheme(DEFAULT_THEME); markActivePreset('default'); });
+
+  // ---------- 同步记录面板（柱状图小按钮打开） ----------
+  function fmtTime(ms){ if(!ms) return '—'; try{ return new Date(ms).toLocaleString(); }catch(e){ return '—'; } }
+  function refreshSyncLog(){
+    var byId=function(id){ return document.getElementById(id); };
+    var c=loadCount();
+    if(byId('logPull')) byId('logPull').textContent=c.pull+' 次';
+    if(byId('logPush')) byId('logPush').textContent=c.push+' 次';
+    if(byId('logLast')){ var lp=+(localStorage.getItem(LASTPULL_KEY)||0)||0; byId('logLast').textContent= lp?fmtTime(lp):'尚未同步'; }
+    if(byId('logMtime')) byId('logMtime').textContent= MTIME?fmtTime(MTIME):'—';
+    if(byId('logKnown')) byId('logKnown').textContent= knownCount()+' / '+ALL.length;
+    if(byId('logDirty')) byId('logDirty').textContent= dirty?'有改动待上传':'已同步';
+  }
+  var syncLog=document.getElementById('syncLog');
+  function openSyncLog(){ refreshSyncLog(); if(syncLog) syncLog.classList.add('open'); }
+  function closeSyncLog(){ if(syncLog) syncLog.classList.remove('open'); }
+  var btnSyncLog=document.getElementById('btnSyncLog');
+  if(btnSyncLog) btnSyncLog.addEventListener('click', openSyncLog);
+  var csl1=document.getElementById('closeSyncLog'); if(csl1) csl1.addEventListener('click', closeSyncLog);
+  var csl2=document.getElementById('closeSyncLog2'); if(csl2) csl2.addEventListener('click', closeSyncLog);
+  if(syncLog) syncLog.addEventListener('click', function(e){ if(e.target===syncLog) closeSyncLog(); });
+
+  // 切后台/关页面：立即把未推送的改动冲刷出去
+  document.addEventListener('visibilitychange', function(){ if(document.visibilityState==='hidden') flushPush(); });
+  window.addEventListener('pagehide', function(){ flushPush(); });
 
   // 右下角悬浮：折叠/展开顶部栏（设置入口在展开后的顶栏里）
   var fabCollapse=document.getElementById('fabCollapse');
@@ -906,6 +1027,7 @@
       var gd=qp.get('grid'); if(gd){ gridStyle=gd; applyGrid(); }
       if(qp.get('collapse')==='1') document.body.classList.add('collapsed');
       if(qp.get('settings')==='1') openSettings();
+      if(qp.get('synclog')==='1') openSyncLog();
     }catch(e){}
     known=loadJSON(KNOWN_KEY);
     visited=loadJSON(VISITED_KEY);
@@ -928,18 +1050,42 @@
       .catch(function(err){ tipText('读不到词表 ('+err.message+')', true); });
   }
 
-  // 先用本地缓存秒开，再后台拉云端：有云端数据就当权威覆盖并重渲染；首次(云端空)把本地推上去。
+  // ---------- 启动同步：本地秒开；按「冷启动 + 10 分钟内不重复拉」决定是否拉云端并双向合并 ----------
+  function startSync(){
+    loadMtime();
+    lastPullAt=+(localStorage.getItem(LASTPULL_KEY)||0)||0;
+    var needPull=(Date.now()-lastPullAt) > 10*60*1000;   // 冷启动或距上次同步>10分钟才拉
+    if(!needPull){
+      syncState='ready';
+      if(dirty) doPush(false);          // 上次没传完的，补传
+      tipText('使用本地进度');
+      refreshSyncLog();
+      return;
+    }
+    syncState='syncing';                // 拉取期间禁止任何上传
+    tipText('正在同步云端…');
+    cloudPull().then(function(cloud){
+      countPull();
+      if(!cloud){
+        // 云端空：首次使用，把本机现有进度推上去（拉取已完成，才允许上传）
+        syncState='ready';
+        lastPullAt=Date.now(); saveLastPull();
+        if(hasLocalData()) doPush(false);
+        refreshSyncLog();
+        return;
+      }
+      mergeCloud(cloud);
+      known=loadJSON(KNOWN_KEY); visited=loadJSON(VISITED_KEY); HL=loadJSON(HL_KEY);
+      loadUI(); loadTheme(); applyGrid();
+      if(ALL.length) render();
+      syncState='ready';
+      lastPullAt=Date.now(); saveLastPull();
+      if(MTIME > (+cloud._mtime||0)) doPush(false);   // 合并后本地更新 → 回推
+      tipText('已从云端同步进度');
+      refreshSyncLog();
+    }).catch(function(){ syncState='ready'; refreshSyncLog(); });
+  }
+
   initApp();
-  cloudPull().then(function(cloud){
-    if(!cloud){ doPush(); return; }        // 第一次用：把本机现有进度上传
-    applyState(cloud);
-    known=loadJSON(KNOWN_KEY);
-    visited=loadJSON(VISITED_KEY);
-    HL=loadJSON(HL_KEY);
-    loadUI();
-    loadTheme();
-    applyGrid();
-    if(ALL.length) render();
-    tipText('已从云端同步进度');
-  }).catch(function(){});
+  startSync();
 })();
