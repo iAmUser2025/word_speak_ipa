@@ -10,7 +10,9 @@
   --range-track:#e3e9e2; --range-fill:#a9c4b2; --range-thumb:#4f6f5e;
 }
 *{box-sizing:border-box;}
-html,body{height:100%;margin:0;}
+html,body{height:100%;margin:0; overflow-x:hidden; -webkit-text-size-adjust:100%;}
+/* 防双击放大 & 去除点按 300ms 延迟（配合 viewport user-scalable=no 抑制 iOS 误缩放） */
+button, input, select, textarea, .sgroup-head, label, a, .card{touch-action:manipulation;}
 :root{--safe-top-gap:60px;--bottom-gap:34px;}
 body{
   font-family:-apple-system,"Segoe UI","Microsoft YaHei",Roboto,Helvetica,Arial,sans-serif;
@@ -173,6 +175,19 @@ body.collapsed #topbar, body.collapsed #toolbar{display:none;}
 .settings-head .xclose{background:#e0483d; color:#fff; border-color:#c53a30; font-weight:700;
   box-shadow:0 1px 3px rgba(0,0,0,.20);}
 .settings-head .xclose:hover{background:#d33b30; color:#fff; border-color:#c53a30;}
+/* 设置标题栏右侧：方块保存键(保存并上传云端) + 关闭 */
+.head-actions{display:flex; align-items:center; gap:8px;}
+#saveCloud.cloudsave{width:30px; height:30px; padding:0; display:inline-flex; align-items:center; justify-content:center;
+  border-radius:8px; line-height:1; color:var(--accent);}
+#saveCloud.cloudsave.pending{border-color:var(--accent); color:#fff; background:var(--accent);
+  box-shadow:0 0 0 2px var(--accent-2) inset; animation:cloudPulse 1.1s ease-in-out infinite;}
+@keyframes cloudPulse{0%,100%{box-shadow:0 0 0 2px var(--accent-2) inset;}50%{box-shadow:0 0 0 4px var(--accent-2) inset;}}
+/* 未保存提示 toast（浮在设置面板之上） */
+#uiToast{position:fixed; left:50%; bottom:calc(22px + env(safe-area-inset-bottom,0px)); transform:translateX(-50%) translateY(16px);
+  background:rgba(43,50,44,.95); color:#fff; padding:10px 16px; border-radius:10px; font-size:13px; line-height:1.4;
+  max-width:86vw; text-align:center; z-index:900; opacity:0; pointer-events:none;
+  transition:opacity .24s ease, transform .24s ease; box-shadow:0 8px 26px rgba(0,0,0,.30);}
+#uiToast.show{opacity:1; transform:translateX(-50%) translateY(0);}
 .shead{font-size:12px; color:var(--muted); font-weight:600; margin:10px 0 2px;}
 .shead:first-of-type{margin-top:0;}
 #settings select{font:inherit; font-size:12.5px; padding:4px 6px; border:1px solid var(--border);
@@ -216,6 +231,9 @@ body.collapsed #topbar, body.collapsed #toolbar{display:none;}
 #grid{-webkit-tap-highlight-color:transparent;}
 
 @media (max-width:640px){
+  /* 关键：所有输入/下拉控件字号≥16px，防止 iOS 聚焦时自动放大（且放大后不还原）。
+     用 !important 覆盖 #settings input[type=number](13px)、#settings select(12.5px)、#toolbar select(14px) 等更具体规则。 */
+  input, select, textarea{font-size:16px !important;}
   #topbar{height:auto; flex:0 0 auto; padding:var(--safe-top-gap, 60px) 10px 8px; gap:8px;}
   .hint{display:none;}
   .brand{font-size:15px; flex:1;}

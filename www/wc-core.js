@@ -75,6 +75,7 @@
   var K = WC.K = {
     KNOWN:'vocab_known_v1', VISITED:'vocab_visited_v1', HL:'vocab_hl_v1',
     THEME:'vocab_theme_v1', UI:'vocab_ui_v1',
+    THEME_SAVED:'vocab_theme_saved_v1', UI_SAVED:'vocab_ui_saved_v1',
     MTIME:'vocab_mtime_v1', LASTPULL:'vocab_lastPull_v1',
     DIRTY:'vocab_dirty_v1', COUNT:'vocab_sync_count_v1'
   };

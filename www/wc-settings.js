@@ -19,12 +19,30 @@
   }
   function pickSelect(sel, val){ if(!sel) return; for(var i=0;i<sel.options.length;i++){ if(sel.options[i].value===val){ sel.value=val; return; } } }
 
+  // ---------- 未保存提示（toast） ----------
+  var pendingSave=false, pendToastAt=0;
+  function showUIToast(msg){
+    var t=document.getElementById('uiToast'); if(!t) return;
+    t.textContent=msg; t.classList.add('show');
+    clearTimeout(showUIToast._t);
+    showUIToast._t=setTimeout(function(){ t.classList.remove('show'); }, 2600);
+  }
+  function markPending(msg){
+    pendingSave=true;
+    var btn=document.getElementById('saveCloud'); if(btn) btn.classList.add('pending');
+    var now=Date.now();
+    if(now-pendToastAt>500){ pendToastAt=now; showUIToast(msg||'有改动未上传 · 点右上角保存键上传云端'); }
+  }
+
   // ---------- 界面记忆：语速/每页/页码/朗读设置 ----------
+  // 注意：saveUI 现在永远只写本地（不上传）；是否上云由右上角保存键/「完成」决定。
+  // touch=true 表示用户真实改动 → 弹「去保存」提示；touch 空(如翻页 render) → 静默只存本地。
   function saveUI(touch){
     saveJSON(K.UI,{ rate:WC.enRate(), zhrate:WC.zhRate(), size:+D.pageSizeSel.value,
       page:S.page, enRep:S.enRep, zhRep:S.zhRep, gapMs:S.gapMs, voiceEn:S.voiceEnURI, voiceZh:S.voiceZhURI,
       gridStyle:S.gridStyle, topGap:S.topGap, bottomGap:S.bottomGap, exRetap:S.exRetapMs,
-      foldMs:S.foldMs, slideMs:S.slideMs, folds:S.foldFolds, srowGap:S.srowGap, openMs:S.openMs, accMs:S.accMs }, !touch);
+      foldMs:S.foldMs, slideMs:S.slideMs, folds:S.foldFolds, srowGap:S.srowGap, openMs:S.openMs, accMs:S.accMs }, true);
+    if(touch) markPending();
   }
   function loadUI(){
     var u=loadJSON(K.UI);
@@ -130,9 +148,26 @@
   var dlg=document.getElementById('settings');
   function openSettings(){ dlg.classList.add('open'); }
   function closeSettings(){ dlg.classList.remove('open'); }
+  // 保存所有设置(UI+主题已就地写本地) → 抬高 mtime 并立即推送云端；closeAfter=true 时顺便关闭面板
+  function saveToCloud(closeAfter){
+    saveUI();                                   // 确保最新值已落本地（不触发上传）
+    try{                                        // 把当前外观/UI 提升为「已保存快照」，供上行使用
+      var u=localStorage.getItem(K.UI); if(u!=null) localStorage.setItem(K.UI_SAVED,u);
+      var th=localStorage.getItem(K.THEME); if(th!=null) localStorage.setItem(K.THEME_SAVED,th);
+    }catch(e){}
+    try{ if(ST.bumpMtime) ST.bumpMtime(); }catch(e){}
+    if(WC.doPush) WC.doPush(false); else if(WC.cloudPush) WC.cloudPush();
+    pendingSave=false;
+    var sb=document.getElementById('saveCloud'); if(sb) sb.classList.remove('pending');
+    tipText('已保存并上传云端');
+    showUIToast('已保存并上传云端');
+    if(closeAfter) closeSettings();
+  }
   document.getElementById('btnSettings').addEventListener('click', openSettings);
   document.getElementById('closeSettings').addEventListener('click', closeSettings);
-  document.getElementById('closeSettings2').addEventListener('click', closeSettings);
+  var btnSaveCloud=document.getElementById('saveCloud');
+  if(btnSaveCloud) btnSaveCloud.addEventListener('click', function(){ saveToCloud(false); });   // 方块保存键：保存上传、不关闭
+  document.getElementById('closeSettings2').addEventListener('click', function(){ saveToCloud(true); });  // 完成：保存上传并关闭
   // 可折叠分组：点标题平滑展开/收起（量真实高度做动画）
   dlg.querySelectorAll('.sgroup').forEach(function(g){
     var body=g.querySelector('.sgroup-body');
@@ -161,14 +196,14 @@
   });
   dlg.addEventListener('click', function(e){ if(e.target===dlg) closeSettings(); });
   dlg.querySelectorAll('[data-preset]').forEach(function(b){
-    b.addEventListener('click', function(){ if(WC.setTheme) WC.setTheme(WC.PRESETS[b.dataset.preset]); if(WC.markActivePreset) WC.markActivePreset(b.dataset.preset); });
+    b.addEventListener('click', function(){ if(WC.setTheme) WC.setTheme(WC.PRESETS[b.dataset.preset]); if(WC.markActivePreset) WC.markActivePreset(b.dataset.preset); markPending('外观已修改 · 点右上角保存键上传云端'); });
   });
   var themeInputs={bg:'c-bg',topbar:'c-topbar',toolbar:'c-toolbar',panel:'c-panel',text:'c-text',accent:'c-accent'};
   Object.keys(themeInputs).forEach(function(key){
     var el=document.getElementById(themeInputs[key]);
-    if(el) el.addEventListener('input', function(){ var p={}; p[key]=el.value; if(WC.setTheme) WC.setTheme(p); if(WC.markActivePreset) WC.markActivePreset(''); });
+    if(el) el.addEventListener('input', function(){ var p={}; p[key]=el.value; if(WC.setTheme) WC.setTheme(p); if(WC.markActivePreset) WC.markActivePreset(''); markPending('外观已修改 · 点右上角保存键上传云端'); });
   });
-  document.getElementById('resetTheme').addEventListener('click', function(){ if(WC.setTheme) WC.setTheme(WC.DEFAULT_THEME); if(WC.markActivePreset) WC.markActivePreset('default'); });
+  document.getElementById('resetTheme').addEventListener('click', function(){ if(WC.setTheme) WC.setTheme(WC.DEFAULT_THEME); if(WC.markActivePreset) WC.markActivePreset('default'); markPending('外观已恢复默认 · 点右上角保存键上传云端'); });
 
   // 暴露
   WC.fillRateSelects=fillRateSelects; WC.fillGapSelect=fillGapSelect; WC.pickSelect=pickSelect;
@@ -178,4 +213,5 @@
   WC.applyOpenMs=applyOpenMs;
   WC.applyAccMs=applyAccMs;
   WC.openSettings=openSettings; WC.closeSettings=closeSettings;
+  WC.saveToCloud=saveToCloud; WC.markPending=markPending; WC.showUIToast=showUIToast;
 })();

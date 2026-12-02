@@ -80,7 +80,7 @@
     return '';
   }
   function loadTheme(){ var t=loadJSON(K.THEME); S.theme=Object.assign({},DEFAULT_THEME,t); applyTheme(); markActivePreset(guessPreset()); }
-  function setTheme(patch){ S.theme=Object.assign({},S.theme,patch); applyTheme(); saveJSON(K.THEME,S.theme); }
+  function setTheme(patch){ S.theme=Object.assign({},S.theme,patch); applyTheme(); saveJSON(K.THEME,S.theme,true); }   // 只写本地；上云由保存键决定
 
   WC.applyTheme=applyTheme; WC.applyGrid=applyGrid; WC.markActivePreset=markActivePreset;
   WC.loadTheme=loadTheme; WC.setTheme=setTheme; WC.guessPreset=guessPreset;

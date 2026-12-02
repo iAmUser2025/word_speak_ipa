@@ -1,5 +1,5 @@
 /* 单词卡 PWA service worker —— 首次联网缓存，之后离线可用 */
-var CACHE = 'wordcards-v14';
+var CACHE = 'wordcards-v16';
 var ASSETS = [
   './index.html',
   './cards.html',

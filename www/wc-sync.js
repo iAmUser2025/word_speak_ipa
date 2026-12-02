@@ -11,11 +11,31 @@
   var SUPABASE_KEY='sb_publishable_WzENHF-OgElP3rg8Q5XKvQ_xC-28WeW';
 
   function sbHeaders(){ return { 'apikey':SUPABASE_KEY, 'Authorization':'Bearer '+SUPABASE_KEY, 'Content-Type':'application/json' }; }
+  function startOfDay(ms){ var d=new Date(ms); d.setHours(0,0,0,0); return d.getTime(); }
+  // 过去桶：上传副本里把「前天及更早」的已读/已过时间戳压成常量哨兵，省 ~40% 流量。
+  //   >= 昨天0点(昨天+今天) 保留精确时间戳；< 昨天0点(前天及更早) 压缩为 "1"(已标记)/"-1"(已取消)。
+  //   只作用于【上行副本】，本地 localStorage 仍保留精确值，不丢信息；哨兵经 decTs 仍能判 isMarked。
+  function compactOldMarks(m){
+    var out={}, cutoff=startOfDay(Date.now())-86400000;   // 昨天 00:00
+    for(var k in m){ if(!Object.prototype.hasOwnProperty.call(m,k)) continue;
+      var v=m[k], t=decTs(v), a=t<0?-t:t;
+      out[k]=(a>0 && a<cutoff) ? (t<0?'-1':'1') : v;
+    }
+    return out;
+  }
   function collectState(){
     var o={ _mtime:S.MTIME };
     for(var i=0;i<K.STATE_KEYS.length;i++){ var k=K.STATE_KEYS[i];
       try{ o[k]=JSON.parse(localStorage.getItem(k)||'null'); }catch(e){ o[k]=null; }
     }
+    // UI/主题用「上次已保存快照」上行：未点保存前，进度自动上传只带旧外观，不会把未保存外观带上云
+    try{
+      var us=localStorage.getItem(K.UI_SAVED); if(us!=null) o[K.UI]=JSON.parse(us);
+      var ts=localStorage.getItem(K.THEME_SAVED); if(ts!=null) o[K.THEME]=JSON.parse(ts);
+    }catch(e){}
+    // 过去桶压缩（仅上行副本）
+    if(o[K.KNOWN] && typeof o[K.KNOWN]==='object') o[K.KNOWN]=compactOldMarks(o[K.KNOWN]);
+    if(o[K.VISITED] && typeof o[K.VISITED]==='object') o[K.VISITED]=compactOldMarks(o[K.VISITED]);
     return o;
   }
   // 拉云端：返回 Promise<state|null>（null=无数据/失败）
@@ -62,6 +82,14 @@
   }
   function saveLastPull(){ try{ localStorage.setItem(K.LASTPULL,String(S.lastPullAt)); }catch(e){} }
 
+  // 首次运行/缺快照时，把当前 UI/主题作为「已保存快照」初值（供进度自动上传复用，避免把未保存外观带上云）
+  function seedSaved(){
+    try{
+      if(localStorage.getItem(K.UI_SAVED)==null){ var u=localStorage.getItem(K.UI); if(u!=null) localStorage.setItem(K.UI_SAVED,u); }
+      if(localStorage.getItem(K.THEME_SAVED)==null){ var t=localStorage.getItem(K.THEME); if(t!=null) localStorage.setItem(K.THEME_SAVED,t); }
+    }catch(e){}
+  }
+
   // ---- 同步计数（本地自记，不依赖 Supabase 1 天日志） ----
   function todayStr(){ var d=new Date(); return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2); }
   function loadCount(){ try{ var c=JSON.parse(localStorage.getItem(K.COUNT)||'{}'); if(!c||c.date!==todayStr()) c={date:todayStr(),pull:0,push:0}; if(c.pull==null)c.pull=0; if(c.push==null)c.push=0; return c; }catch(e){ return {date:todayStr(),pull:0,push:0}; } }
@@ -98,8 +126,8 @@
     S.HL=mergeHL(S.HL, ch);                try{ localStorage.setItem(K.HL, JSON.stringify(S.HL)); }catch(e){}
     // theme/ui 整对象：谁的整体改动更新就用谁的
     if((+cloud._mtime||0) > S.MTIME){
-      if(cloud[K.THEME]!=null){ try{ localStorage.setItem(K.THEME, JSON.stringify(cloud[K.THEME])); }catch(e){} }
-      if(cloud[K.UI]!=null){ try{ localStorage.setItem(K.UI, JSON.stringify(cloud[K.UI])); }catch(e){} }
+      if(cloud[K.THEME]!=null){ try{ var th=JSON.stringify(cloud[K.THEME]); localStorage.setItem(K.THEME, th); localStorage.setItem(K.THEME_SAVED, th); }catch(e){} }
+      if(cloud[K.UI]!=null){ try{ var ui=JSON.stringify(cloud[K.UI]); localStorage.setItem(K.UI, ui); localStorage.setItem(K.UI_SAVED, ui); }catch(e){} }
       S.MTIME=+cloud._mtime||S.MTIME; try{ localStorage.setItem(K.MTIME,String(S.MTIME)); }catch(e){}
     }
   }
@@ -139,6 +167,7 @@
   // ---------- 启动同步：本地秒开；按「冷启动 + 10 分钟内不重复拉」决定是否拉云端并双向合并 ----------
   function startSync(){
     ST.loadMtime();
+    seedSaved();
     S.lastPullAt=+(localStorage.getItem(K.LASTPULL)||0)||0;
     var needPull=(Date.now()-S.lastPullAt) > 10*60*1000;   // 冷启动或距上次同步>10分钟才拉
     if(!needPull){

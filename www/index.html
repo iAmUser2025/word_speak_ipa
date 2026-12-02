@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
 <title>单词卡 · 点读</title>
 <link rel="icon" href="icons/favicon-64.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -74,7 +74,17 @@
 
   <div id="settings">
     <div class="settings-card">
-      <div class="settings-head"><b>设置</b><button id="closeSettings" class="xclose" title="关闭">✕</button></div>
+      <div class="settings-head"><b>设置</b>
+        <span class="head-actions">
+          <button id="saveCloud" class="cloudsave" title="保存并上传云端" aria-label="保存并上传云端">
+            <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true">
+              <path d="M7 18a4 4 0 0 1-.5-7.97A5.5 5.5 0 0 1 17.4 9.5 3.5 3.5 0 0 1 17 18h-3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M12 21V11M9 14l3-3 3 3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </button>
+          <button id="closeSettings" class="xclose" title="关闭">✕</button>
+        </span>
+      </div>
       <!-- 设置窗口动画（可折叠）：行间距 + 弹出动画 + 展开动效 -->
       <div class="sgroup">
         <div class="sgroup-head" role="button" tabindex="0">设置窗口动画<span class="sg-chev">▾</span></div>
@@ -184,6 +194,8 @@
       </div>
     </div>
   </div>
+
+  <div id="uiToast" role="status" aria-live="polite"></div>
 
 <script src="libs/html2canvas.min.js"></script>
 <script src="fold.js"></script>
