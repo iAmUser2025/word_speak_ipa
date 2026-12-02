@@ -75,56 +75,93 @@
   <div id="settings">
     <div class="settings-card">
       <div class="settings-head"><b>设置</b><button id="closeSettings" class="xclose" title="关闭">✕</button></div>
-      <div class="shead">朗读</div>
-      <div class="srow"><label>点单词 · 英文次数</label>
-        <select id="enRep">
-          <option value="1">1 次</option><option value="2">2 次</option>
-          <option value="3" selected>3 次</option><option value="4">4 次</option><option value="5">5 次</option>
-        </select>
+      <!-- 设置窗口动画（可折叠）：行间距 + 弹出动画 + 展开动效 -->
+      <div class="sgroup">
+        <div class="sgroup-head" role="button" tabindex="0">设置窗口动画<span class="sg-chev">▾</span></div>
+        <div class="sgroup-body">
+          <div class="srow"><label>设置行间距(px)</label>
+            <input type="number" id="srowGap" min="4" max="30" step="1" value="11" inputmode="numeric" style="width:84px">
+          </div>
+          <div class="srow"><label>弹出动画(ms)</label>
+            <input type="number" id="openMs" min="100" max="1500" step="50" value="500" inputmode="numeric" style="width:84px">
+          </div>
+          <div class="srow"><label>展开动效(ms)</label>
+            <input type="number" id="accMs" min="100" max="1000" step="20" value="280" inputmode="numeric" style="width:84px">
+          </div>
+        </div>
       </div>
-      <div class="srow"><label>点单词 · 中文次数</label>
-        <select id="zhRep">
-          <option value="1" selected>1 次</option><option value="2">2 次</option><option value="3">3 次</option>
-        </select>
+
+      <!-- 朗读（可折叠） -->
+      <div class="sgroup">
+        <div class="sgroup-head" role="button" tabindex="0">朗读<span class="sg-chev">▾</span></div>
+        <div class="sgroup-body">
+          <div class="srow"><label>点单词 · 英文次数</label>
+            <select id="enRep">
+              <option value="1">1 次</option><option value="2">2 次</option>
+              <option value="3" selected>3 次</option><option value="4">4 次</option><option value="5">5 次</option>
+            </select>
+          </div>
+          <div class="srow"><label>点单词 · 中文次数</label>
+            <select id="zhRep">
+              <option value="1" selected>1 次</option><option value="2">2 次</option><option value="3">3 次</option>
+            </select>
+          </div>
+          <div class="srow"><label>英文→中文停顿</label>
+            <select id="gapMs"></select>
+          </div>
+          <div class="srow"><label>例句重读间隔(ms)</label><input type="number" id="exRetap" min="500" max="10000" step="250" value="3000" inputmode="numeric" style="width:96px"></div>
+          <div class="srow"><label>测试声音</label><button id="btnTestSpeak" type="button">🔊 试一下</button></div>
+          <div class="srow"><label>语音诊断</label><button id="btnVoiceDiag" type="button">诊断</button></div>
+          <div class="srow"><label>英文语音</label><select id="voiceEn"></select></div>
+          <div class="srow"><label>中文语音</label><select id="voiceZh"></select></div>
+        </div>
       </div>
-      <div class="srow"><label>英文→中文停顿</label>
-        <select id="gapMs"></select>
+
+      <!-- 外观（可折叠）：预设按钮 + 纹路 + 颜色 + 上下留空 -->
+      <div class="sgroup">
+        <div class="sgroup-head" role="button" tabindex="0">外观<span class="sg-chev">▾</span></div>
+        <div class="sgroup-body">
+          <div class="presets">
+            <button data-preset="default">默认</button>
+            <button data-preset="warm">暖米</button>
+            <button data-preset="dark">深色</button>
+            <button data-preset="contrast">高对比</button>
+            <button data-preset="spring">仲春</button>
+            <button data-preset="denim">深蓝亚麻</button>
+            <button data-preset="yoshida">吉田</button>
+            <button data-preset="morandi">莫兰迪</button>
+            <button data-preset="reservoir">水库浅滩</button>
+          </div>
+          <div class="srow"><label>背景纹路</label>
+            <select id="gridStyle">
+              <option value="none">无</option>
+              <option value="fine">细网格</option>
+              <option value="wide">宽格（格子裙）</option>
+              <option value="vlines">竖线</option>
+              <option value="hlines">横线</option>
+              <option value="dots">点阵</option>
+            </select>
+          </div>
+          <div class="srow"><label>页面背景</label><input type="color" id="c-bg"></div>
+          <div class="srow"><label>栏 1 · 顶栏底色</label><input type="color" id="c-topbar"></div>
+          <div class="srow"><label>栏 2 · 工具栏底色</label><input type="color" id="c-toolbar"></div>
+          <div class="srow"><label>卡片底色</label><input type="color" id="c-panel"></div>
+          <div class="srow"><label>文字颜色</label><input type="color" id="c-text"></div>
+          <div class="srow"><label>强调色（高亮/音标）</label><input type="color" id="c-accent"></div>
+          <div class="srow"><label>距顶部距离(px)</label><input type="number" id="topGap" min="0" max="200" step="2" value="60" inputmode="numeric" style="width:84px"></div>
+          <div class="srow"><label>底部留空(px)</label><input type="number" id="bottomGap" min="0" max="200" step="2" value="34" inputmode="numeric" style="width:84px"></div>
+        </div>
       </div>
-      <div class="srow"><label>例句重读间隔(ms)</label><input type="number" id="exRetap" min="500" max="10000" step="250" value="3000" inputmode="numeric" style="width:96px"></div>
-      <div class="srow"><label>测试声音</label><button id="btnTestSpeak" type="button">🔊 试一下</button></div>
-      <div class="srow"><label>语音诊断</label><button id="btnVoiceDiag" type="button">诊断</button></div>
-      <div class="srow"><label>英文语音</label><select id="voiceEn"></select></div>
-      <div class="srow"><label>中文语音</label><select id="voiceZh"></select></div>
-      <div class="shead">外观</div>
-      <div class="presets">
-        <button data-preset="default">默认</button>
-        <button data-preset="warm">暖米</button>
-        <button data-preset="dark">深色</button>
-        <button data-preset="contrast">高对比</button>
-        <button data-preset="spring">仲春</button>
-        <button data-preset="denim">深蓝亚麻</button>
-        <button data-preset="yoshida">吉田</button>
-        <button data-preset="morandi">莫兰迪</button>
-        <button data-preset="reservoir">水库浅滩</button>
+
+      <!-- 折叠动画（可折叠）：三个数值改为填空 -->
+      <div class="sgroup">
+        <div class="sgroup-head" role="button" tabindex="0">折叠动画<span class="sg-chev">▾</span></div>
+        <div class="sgroup-body">
+          <div class="srow"><label>折叠速度(ms)</label><input type="number" id="foldSpeedSet" min="180" max="1400" step="20" value="560" inputmode="numeric" style="width:96px"></div>
+          <div class="srow"><label>上滑速度(ms)</label><input type="number" id="slideSpeedSet" min="140" max="1400" step="20" value="460" inputmode="numeric" style="width:96px"></div>
+          <div class="srow"><label>折数</label><input type="number" id="foldCountSet" min="1" max="5" step="1" value="3" inputmode="numeric" style="width:84px"></div>
+        </div>
       </div>
-      <div class="srow"><label>距顶部距离(px)</label><input type="number" id="topGap" min="0" max="200" step="2" value="60" inputmode="numeric" style="width:84px"></div>
-      <div class="srow"><label>底部留空(px)</label><input type="number" id="bottomGap" min="0" max="200" step="2" value="34" inputmode="numeric" style="width:84px"></div>
-      <div class="srow"><label>背景纹路</label>
-        <select id="gridStyle">
-          <option value="none">无</option>
-          <option value="fine">细网格</option>
-          <option value="wide">宽格（格子裙）</option>
-          <option value="vlines">竖线</option>
-          <option value="hlines">横线</option>
-          <option value="dots">点阵</option>
-        </select>
-      </div>
-      <div class="srow"><label>页面背景</label><input type="color" id="c-bg"></div>
-      <div class="srow"><label>栏 1 · 顶栏底色</label><input type="color" id="c-topbar"></div>
-      <div class="srow"><label>栏 2 · 工具栏底色</label><input type="color" id="c-toolbar"></div>
-      <div class="srow"><label>卡片底色</label><input type="color" id="c-panel"></div>
-      <div class="srow"><label>文字颜色</label><input type="color" id="c-text"></div>
-      <div class="srow"><label>强调色（高亮/音标）</label><input type="color" id="c-accent"></div>
       <div class="settings-foot">
         <button id="resetTheme">恢复默认</button>
         <button id="closeSettings2">完成</button>
@@ -148,6 +185,15 @@
     </div>
   </div>
 
+<script src="libs/html2canvas.min.js"></script>
+<script src="fold.js"></script>
+<script src="wc-core.js"></script>
+<script src="wc-theme.js"></script>
+<script src="wc-voice.js"></script>
+<script src="wc-render.js"></script>
+<script src="wc-interact.js"></script>
+<script src="wc-settings.js"></script>
+<script src="wc-sync.js"></script>
 <script src="cards.js"></script>
 <script>
 if ('serviceWorker' in navigator) {

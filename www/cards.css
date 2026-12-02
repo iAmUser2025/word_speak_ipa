@@ -152,11 +152,19 @@ body.collapsed #topbar, body.collapsed #toolbar{display:none;}
 #btnSyncLog{flex:0 0 auto; width:36px; padding:6px 0; display:inline-flex; align-items:center; justify-content:center;}
 #btnSyncLog svg{display:block;}
 #settings, #syncLog{position:fixed; inset:0; z-index:500; background:rgba(20,24,21,.38);
-  display:none; align-items:center; justify-content:center; padding:16px;}
-#settings.open, #syncLog.open{display:flex;}
+  display:flex; align-items:center; justify-content:center; padding:16px;
+  opacity:0; visibility:hidden; pointer-events:none;
+  transition:opacity calc(var(--open-ms, 500ms) * .55) ease, visibility 0s linear calc(var(--open-ms, 500ms) * .55);}
+#settings.open, #syncLog.open{opacity:1; visibility:visible; pointer-events:auto;
+  transition:opacity calc(var(--open-ms, 500ms) * .55) ease, visibility 0s linear 0s;}
 .settings-card{width:min(94vw,430px); max-height:86vh; overflow-y:auto; overflow-x:hidden;
   background:var(--panel); color:var(--text); border:1px solid var(--border);
-  border-radius:14px; box-shadow:0 14px 44px rgba(0,0,0,.30); padding:16px 18px 14px;}
+  border-radius:14px; box-shadow:0 14px 44px rgba(0,0,0,.30); padding:16px 18px 14px;
+  overscroll-behavior:contain; -webkit-overflow-scrolling:touch;
+  opacity:0; transform:translateY(-26px) scale(.97);
+  transition:opacity calc(var(--open-ms, 500ms) * .7) ease,
+             transform var(--open-ms, 500ms) cubic-bezier(.22,.61,.36,1);}
+#settings.open .settings-card, #syncLog.open .settings-card{opacity:1; transform:none;}
 .settings-head{display:flex; align-items:center; justify-content:space-between; margin-bottom:8px;
   position:sticky; top:-16px; z-index:3; background:var(--panel);
   padding:14px 0 8px; margin-top:-14px; border-bottom:1px solid var(--border);}
@@ -174,11 +182,26 @@ body.collapsed #topbar, body.collapsed #toolbar{display:none;}
 .presets button.active{border-color:var(--accent); color:var(--accent); font-weight:700;
   box-shadow:0 0 0 2px var(--accent-2) inset;}
 .srow{display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:nowrap;
-  padding:8px 0; border-top:1px dashed var(--border);}
+  padding:var(--srow-gap, 11px) 0; border-top:1px dashed var(--border);}
+#settings input[type="number"]{font:inherit; font-size:13px; padding:4px 6px; border:1px solid var(--border);
+  border-radius:7px; background:var(--panel); color:var(--text); text-align:right;}
+/* 可折叠分组（点标题展开/收起） */
+.sgroup{margin:4px 0 2px;}
+.sgroup-head{display:flex; align-items:center; justify-content:space-between;
+  font-size:12.5px; color:var(--muted); font-weight:600; cursor:pointer;
+  padding:10px 2px; border-top:1px solid var(--border);
+  user-select:none; -webkit-user-select:none; -webkit-tap-highlight-color:transparent;}
+.sgroup-head .sg-chev{font-size:11px; color:var(--muted); transition:transform .18s ease; transform:rotate(0deg);}
+.sgroup.open > .sgroup-head .sg-chev{transform:rotate(180deg);}
+.sgroup-body{height:0; overflow:hidden;
+  transition:height var(--acc-ms, 280ms) cubic-bezier(.22,.61,.36,1);}
+/* 顶部第一个分组紧贴标题栏，去掉多余分隔线，避免双线 */
+.settings-head + .sgroup > .sgroup-head{border-top:none;}
 .srow:first-of-type{border-top:none;}
 .srow label{font-size:13px; color:var(--text); white-space:nowrap; flex:0 0 auto;}
 .srow > span{font-size:13px; color:var(--text); text-align:right; flex:1 1 auto; min-width:0;}
 .srow > select{flex:1 1 auto; min-width:0; max-width:62%;}
+.srow input[type="range"]{flex:1 1 auto; min-width:0; accent-color:var(--accent);}
 .srow input[type="color"]{width:46px; height:27px; border:1px solid var(--border);
   border-radius:6px; background:var(--panel); padding:0 2px; cursor:pointer;}
 .settings-foot{display:flex; justify-content:space-between; margin-top:14px; gap:8px;}
@@ -209,7 +232,17 @@ body.collapsed #topbar, body.collapsed #toolbar{display:none;}
   .card .w{font-size:19px;}
   #tip{left:10px; right:66px; bottom:calc(12px + env(safe-area-inset-bottom,0px)); max-width:none; font-size:12px;}
   #magnify{max-width:80vw;}
-  #settings{padding:8px;}
-  .settings-card{width:100%; max-height:90vh;}
+  /* 顶部对齐灵动岛底部：与顶栏同一套安全区变量 --safe-top-gap(默认60，可在设置里调)，再加 8px；
+     用 svh 固定可视高度，避免 iOS 下拉时整块变大变小抖动 */
+  #settings, #syncLog{align-items:flex-start;
+    padding:calc(max(var(--safe-top-gap, 60px), env(safe-area-inset-top, 0px)) + 8px) 8px calc(env(safe-area-inset-bottom, 0px) + 8px);}
+  .settings-card{width:100%;
+    max-height:calc(100vh - max(var(--safe-top-gap, 60px), env(safe-area-inset-top, 0px)) - env(safe-area-inset-bottom, 0px) - 16px);
+    max-height:calc(100svh - max(var(--safe-top-gap, 60px), env(safe-area-inset-top, 0px)) - env(safe-area-inset-bottom, 0px) - 16px);}
   #selfloat button{font-size:12px; padding:5px 13px;}
+}
+
+/* 尊重系统「减弱动态效果」：关闭设置面板的进出场动画 */
+@media (prefers-reduced-motion: reduce){
+  #settings, #syncLog, .settings-card{transition:none !important;}
 }

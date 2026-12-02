@@ -1,10 +1,19 @@
 /* 单词卡 PWA service worker —— 首次联网缓存，之后离线可用 */
-var CACHE = 'wordcards-v7';
+var CACHE = 'wordcards-v14';
 var ASSETS = [
   './index.html',
   './cards.html',
   './cards.css',
+  './wc-core.js',
+  './wc-theme.js',
+  './wc-voice.js',
+  './wc-render.js',
+  './wc-interact.js',
+  './wc-settings.js',
+  './wc-sync.js',
   './cards.js',
+  './fold.js',
+  './libs/html2canvas.min.js',
   './manifest.webmanifest',
   './silent.wav',
   './vocab.json',
